@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -163,6 +163,9 @@ class WeatherCard extends SchiefersandCard {
             { name: 'entity', required: true, selector: { entity: { domain: 'weather' } } },
             { name: 'name', selector: { text: {} } },
             { name: 'days', selector: { number: { min: 0, max: 7, mode: 'box' } } },
+            { name: 'large', selector: { boolean: {} } },
+            { name: 'temperature', selector: { entity: { domain: 'sensor' } } },
+            { name: 'rain', selector: { entity: { domain: 'sensor' } } },
         ] };
     }
     validate(config) { if (!config.entity) throw new Error('entity fehlt (weather.…)'); }
@@ -411,6 +414,8 @@ class RoomCard extends SchiefersandCard {
             { name: 'lights', selector: { entity: { multiple: true, domain: ['light', 'switch', 'input_boolean'] } } },
             { name: 'windows', selector: { entity: { multiple: true, domain: ['binary_sensor', 'input_boolean'] } } },
             { name: 'navigation_path', selector: { navigation: {} } },
+            { name: 'layout', selector: { select: { options: ['tile'] } } },
+            { name: 'services', selector: { entity: { multiple: true, domain: ['binary_sensor', 'input_boolean'] } } },
         ] };
     }
     validate(config) { if (!config.name) throw new Error('name fehlt'); }
@@ -594,6 +599,7 @@ class ContainerCard extends HTMLElement {
 
 class GridCard extends ContainerCard {
     static getStubConfig() { return { columns: 2, cards: [] }; }
+    static getConfigElement() { return document.createElement('schiefersand-grid-editor'); }
     async build() {
         const columns = Number(this.config.columns) || 2, min = Number(this.config.min_width) || 180, gap = 10;
         this.shadowRoot.innerHTML = `<style>:host { display: block; }
@@ -608,6 +614,7 @@ class GridCard extends ContainerCard {
 
 class LayoutCard extends ContainerCard {
     static getStubConfig() { return { main: [] }; }
+    static getConfigElement() { return document.createElement('schiefersand-layout-editor'); }
     async build() {
         const hasAside = Boolean(this.config.aside?.length);
         this.shadowRoot.innerHTML = `<style>
@@ -772,6 +779,15 @@ const BARE = 'ha-card { background: none; border: none; box-shadow: none; paddin
 
 class GreetingCard extends SchiefersandCard {
     static getStubConfig() { return {}; }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'title', selector: { text: {} } },
+            { name: 'name', selector: { text: {} } },
+            { name: 'weather', selector: { entity: { domain: 'weather' } } },
+            { name: 'temperature', selector: { entity: { domain: 'sensor' } } },
+            { name: 'openings', selector: { entity: { multiple: true, domain: ['binary_sensor', 'cover', 'input_boolean'] } } },
+        ] };
+    }
     connectedCallback() { this._timer = setInterval(() => this.update(), 30000); }
     disconnectedCallback() { clearInterval(this._timer); }
     watched() { return [this.config.weather, this.config.temperature, ...(this.config.openings || [])].filter(Boolean); }
@@ -802,6 +818,11 @@ class GreetingCard extends SchiefersandCard {
 // --- "7 von 13 Lichtern an" ---
 class LightsCard extends SchiefersandCard {
     static getStubConfig() { return { entities: [] }; }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'entities', required: true, selector: { entity: { multiple: true, domain: ['light', 'switch', 'input_boolean'] } } },
+        ] };
+    }
     validate(config) { if (!config.entities?.length) throw new Error('entities fehlt'); }
     watched() { return this.config.entities; }
     getCardSize() { return 1; }
@@ -861,6 +882,16 @@ class VehiclesCard extends SchiefersandCard {
 // --- Energie auf einen Blick ---
 class EnergyCard extends SchiefersandCard {
     static getStubConfig() { return { entity: '' }; }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'entity', required: true, selector: { entity: { domain: 'sensor' } } },
+            { name: 'label', selector: { text: {} } },
+            { name: 'title', selector: { text: {} } },
+            { name: 'badge', selector: { entity: { domain: 'sensor' } } },
+            { name: 'badge_label', selector: { text: {} } },
+            { name: 'navigation_path', selector: { navigation: {} } },
+        ] };
+    }
     validate(config) { if (!config.entity) throw new Error('entity fehlt'); }
     watched() { return [this.config.entity, this.config.badge, ...(this.config.secondary || []).map(i => i.entity)].filter(Boolean); }
     getCardSize() { return 3; }
@@ -1008,6 +1039,173 @@ class HouseCard extends SchiefersandCard {
     }
 }
 
+// --- Grafischer Editor für die Behälterkarten ---
+const AREAS = {
+    layout: [['header', 'Kopfzeile', false], ['sidebar', 'Seitenleiste', false], ['main', 'Hauptspalte', true], ['aside', 'Randspalte', true]],
+    grid: [['cards', 'Karten', true]],
+};
+
+// Die Editoren von Home Assistant werden erst geladen, wenn eine Stapelkarte sie anfordert
+async function loadEditors() {
+    if (customElements.get('hui-card-element-editor') && customElements.get('hui-card-picker')) return;
+    const helpers = await window.loadCardHelpers();
+    helpers.createCardElement({ type: 'vertical-stack', cards: [] });
+    await customElements.whenDefined('hui-vertical-stack-card');
+    await customElements.get('hui-vertical-stack-card').getConfigElement();
+}
+
+const describe = card => {
+    const name = CARDS.find(([type]) => `custom:${type}` === card.type)?.[2].replace('Schiefersand ', '') || card.type;
+    const detail = card.name || card.title || card.entity || (card.cards && `${card.cards.length} Karten`) || (card.entities && `${card.entities.length} Einträge`) || '';
+    return { name, detail };
+};
+
+class ContainerEditor extends HTMLElement {
+    constructor() {
+        super();
+        this.attachShadow({ mode: 'open' });
+        this._open = null; // null = Liste, sonst { area, index } oder { area, add: true }
+    }
+    setConfig(config) {
+        const own = JSON.stringify(config) === this._emitted;
+        this._config = config;
+        if (!own) this.render();
+    }
+    set hass(hass) {
+        const first = !this._hass;
+        this._hass = hass;
+        if (this._child) this._child.hass = hass;
+        if (this._form) this._form.hass = hass;
+        if (first) this.render();
+    }
+    set lovelace(lovelace) {
+        this._lovelace = lovelace;
+        if (this._child) this._child.lovelace = lovelace;
+    }
+
+    emit(config) {
+        this._config = config;
+        this._emitted = JSON.stringify(config);
+        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+    }
+    list(area, many) {
+        const value = this._config[area];
+        return many ? [...(value || [])] : value ? [value] : [];
+    }
+    write(area, many, cards) {
+        const config = { ...this._config };
+        if (cards.length) config[area] = many ? cards : cards[0];
+        else if (many && (area === 'main' || area === 'cards')) config[area] = [];
+        else delete config[area];
+        this.emit(config);
+    }
+
+    async render() {
+        if (!this._config || !this._hass) return;
+        const run = (this._run = (this._run || 0) + 1);
+        await loadEditors();
+        if (run !== this._run) return;
+        this.shadowRoot.innerHTML = `<style>
+            h4 { margin: 18px 0 6px; font-size: 14px; }
+            .item { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; border: 1px solid var(--divider-color); border-radius: 12px; margin-bottom: 6px; }
+            .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+            .label span { color: var(--secondary-text-color); font-size: 12px; margin-left: 8px; }
+            button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 6px; border-radius: 8px; --mdc-icon-size: 20px; }
+            button:hover { background: var(--secondary-background-color); }
+            button:disabled { opacity: .3; cursor: default; }
+            .add, .back { color: var(--primary-color); font-weight: 500; }
+        </style><div></div>`;
+        const root = this.shadowRoot.querySelector('div');
+        this._child = this._form = null;
+        const areas = AREAS[this.constructor.kind];
+        const button = (parent, html, title, onClick, className = '') => {
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.className = className;
+            el.title = title;
+            el.setAttribute('aria-label', title);
+            el.innerHTML = html;
+            el.addEventListener('click', onClick);
+            parent.appendChild(el);
+            return el;
+        };
+        const show = open => { this._open = open; this.render(); };
+
+        if (this._open) {
+            const { area, index, add } = this._open;
+            const many = areas.find(a => a[0] === area)[2];
+            const back = this.constructor.kind === 'grid' ? '← Zurück zum Raster' : '← Zurück zur Seite';
+            button(root, back, back.slice(2), () => show(null), 'back');
+            const child = document.createElement(add ? 'hui-card-picker' : 'hui-card-element-editor');
+            child.hass = this._hass;
+            child.lovelace = this._lovelace;
+            if (!add) child.value = this.list(area, many)[index];
+            child.addEventListener('GUImode-changed', event => event.stopPropagation());
+            child.addEventListener('config-changed', event => {
+                event.stopPropagation();
+                const cards = this.list(area, many);
+                if (add) {
+                    cards.push(event.detail.config);
+                    this.write(area, many, cards);
+                    show({ area, index: cards.length - 1 });
+                } else {
+                    cards[index] = event.detail.config;
+                    this.write(area, many, cards);
+                }
+            });
+            this._child = child;
+            root.appendChild(child);
+            return;
+        }
+
+        if (this.constructor.kind === 'grid') {
+            const form = document.createElement('ha-form');
+            form.hass = this._hass;
+            form.data = this._config;
+            form.schema = [{ name: 'columns', selector: { number: { min: 1, max: 12, mode: 'box' } } }, { name: 'min_width', selector: { number: { min: 50, max: 1000, mode: 'box' } } }];
+            form.computeLabel = field => ({ columns: 'Spalten', min_width: 'Mindestbreite je Karte (px)' })[field.name];
+            form.addEventListener('value-changed', event => {
+                event.stopPropagation();
+                this.emit({ ...event.detail.value });
+            });
+            this._form = form;
+            root.appendChild(form);
+        }
+        for (const [area, title, many] of areas) {
+            const cards = this.list(area, many);
+            root.insertAdjacentHTML('beforeend', `<h4>${title}</h4>`);
+            cards.forEach((card, index) => {
+                const row = document.createElement('div');
+                row.className = 'item';
+                const { name, detail } = describe(card);
+                row.innerHTML = `<div class="label">${esc(name)}<span>${esc(detail)}</span></div>`;
+                row.querySelector('.label').addEventListener('click', () => show({ area, index }));
+                button(row, '<ha-icon icon="mdi:pencil"></ha-icon>', 'Bearbeiten', () => show({ area, index }));
+                if (many) {
+                    const move = step => {
+                        const next = [...cards];
+                        next.splice(index + step, 0, ...next.splice(index, 1));
+                        this.write(area, many, next);
+                        this.render();
+                    };
+                    button(row, '<ha-icon icon="mdi:arrow-up"></ha-icon>', 'Nach oben', () => move(-1)).disabled = index === 0;
+                    button(row, '<ha-icon icon="mdi:arrow-down"></ha-icon>', 'Nach unten', () => move(1)).disabled = index === cards.length - 1;
+                }
+                button(row, '<ha-icon icon="mdi:delete-outline"></ha-icon>', 'Entfernen', () => {
+                    this.write(area, many, cards.filter((_, i) => i !== index));
+                    this.render();
+                });
+                root.appendChild(row);
+            });
+            if (many || !cards.length) button(root, '+ Karte hinzufügen', `${title}: Karte hinzufügen`, () => show({ area, add: true }), 'add');
+        }
+    }
+}
+class LayoutEditor extends ContainerEditor { static kind = 'layout'; }
+class GridEditor extends ContainerEditor { static kind = 'grid'; }
+customElements.get('schiefersand-layout-editor') || customElements.define('schiefersand-layout-editor', LayoutEditor);
+customElements.get('schiefersand-grid-editor') || customElements.define('schiefersand-grid-editor', GridEditor);
+
 const CARDS = [
     ['schiefersand-clock-card', ClockCard, 'Schiefersand Uhr', 'Große Uhr mit Datum und Begrüßung'],
     ['schiefersand-weather-card', WeatherCard, 'Schiefersand Wetter', 'Aktuelles Wetter mit Tagesvorhersage'],
@@ -1028,6 +1226,26 @@ const CARDS = [
     ['schiefersand-agenda-card', AgendaCard, 'Schiefersand Termine', 'Die nächsten Kalendereinträge'],
     ['schiefersand-house-card', HouseCard, 'Schiefersand Haus', 'Alarm, Türen und Luftqualität'],
 ];
+
+// Deutsche Feldnamen in den Formularen
+const LABELS = {
+    greeting: 'Begrüßung anzeigen', name: 'Name', title: 'Titel', entity: 'Entität', entities: 'Entitäten', days: 'Vorschau (Tage)',
+    large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
+    color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
+    services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
+    weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert',
+};
+for (const [, element] of CARDS) {
+    const original = element.getConfigForm;
+    if (!original) continue;
+    element.getConfigForm = () => ({
+        ...original.call(element),
+        computeLabel: field => {
+            const german = (document.querySelector('home-assistant')?.hass?.language || 'de').startsWith('de');
+            return german ? LABELS[field.name] || field.name : field.name.replace(/_/g, ' ');
+        },
+    });
+}
 
 window.customCards = window.customCards || [];
 for (const [type, element, name, description] of CARDS) {

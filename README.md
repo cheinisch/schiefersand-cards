@@ -141,8 +141,11 @@ Pfade ohne führenden `/` gelten innerhalb des aktuellen Dashboards.
 
 ## Visueller Editor
 
-Uhr, Wetter, Temperatur, Licht, Anzeige, Raum und Fahrzeug bringen ein Formular mit.
-Szenen und Status werden in YAML eingerichtet.
+Layout- und Raster-Karte zeigen ihre Karten als Liste: bearbeiten, verschieben, entfernen und neue
+hinzufügen. So lässt sich eine ganze Seite ohne YAML anpassen.
+
+Uhr, Wetter, Temperatur, Licht, Anzeige, Raum, Fahrzeug, Begrüßung, Lichter und Energie bringen ein
+Formular mit. Die übrigen Karten werden im selben Dialog in YAML eingerichtet.
 
 ## Lizenz
 
