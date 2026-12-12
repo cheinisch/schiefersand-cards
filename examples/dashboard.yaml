@@ -1,0 +1,27 @@
+views:
+  - title: Übersicht
+    type: sections
+    max_columns: 4
+    sections:
+      - cards:
+          - { type: custom:schiefersand-clock-card }
+          - { type: custom:schiefersand-weather-card, entity: weather.zuhause }
+          - type: custom:schiefersand-scene-card
+            title: Szenen
+            entities: [scene.abend, { entity: scene.gute_nacht, icon: "sand:moon" }, scene.fokus, scene.garten]
+      - cards:
+          - { type: custom:schiefersand-temperature-card, entity: sensor.aussen, name: Außen }
+          - { type: custom:schiefersand-temperature-card, entity: sensor.innen, name: Innen, size: small, grid_options: { columns: 6 } }
+          - { type: custom:schiefersand-temperature-card, entity: sensor.aussen, name: Garten, size: small, grid_options: { columns: 6 } }
+          - { type: custom:schiefersand-light-card, entities: [input_boolean.wz], name: Wohnzimmer, grid_options: { columns: 4 } }
+          - { type: custom:schiefersand-light-card, entities: [input_boolean.balkon], name: Balkon, grid_options: { columns: 4 } }
+          - { type: custom:schiefersand-light-card, entities: [input_boolean.hof], name: Hof, grid_options: { columns: 4 } }
+          - { type: custom:schiefersand-gauge-card, entity: sensor.balkonkraftwerk, name: BKW, max: 800, color: "#D4A373", grid_options: { columns: 6 } }
+          - { type: custom:schiefersand-gauge-card, entity: sensor.netzbezug, name: Vom Netz, max: 3000, grid_options: { columns: 6 } }
+      - cards:
+          - { type: custom:schiefersand-room-card, name: Wohnzimmer, icon: "sand:sofa", temperature: sensor.innen, lights: [input_boolean.wz], windows: [input_boolean.fenster] }
+          - { type: custom:schiefersand-room-card, name: Hof, icon: "sand:trees", temperature: sensor.aussen, lights: [input_boolean.hof] }
+          - { type: custom:schiefersand-vehicle-card, name: Kombi, fuel: sensor.tank, range: sensor.reichweite, lock: input_boolean.auto_offen }
+          - type: custom:schiefersand-status-card
+            title: Haus
+            entities: [input_boolean.haustuer, binary_sensor.garagentor, binary_sensor.server]
