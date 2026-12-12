@@ -2,11 +2,11 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 const TEXTS = {
-    de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden' },
-    en: { morning: 'Good morning', day: 'Good day', evening: 'Good evening', night: 'Good night', temperature: 'Temperature', on: 'On', off: 'Off', open: 'open', allClosed: 'Windows closed', range: 'Range', tank: 'Fuel', locked: 'Locked', unlocked: 'Unlocked', missing: 'Entity not found' },
+    de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
+    en: { morning: 'Good morning', day: 'Good day', evening: 'Good evening', night: 'Good night', temperature: 'Temperature', on: 'On', off: 'Off', open: 'open', allClosed: 'Windows closed', range: 'Range', tank: 'Fuel', locked: 'Locked', unlocked: 'Unlocked', missing: 'Entity not found', humidity: 'humidity', gusts: 'gusts', rain: 'rain', lightOn: 'Light on', lightOff: 'Light off', of: 'of', allOff: 'All off', allOn: 'All on', lightsOn: 'lights on', online: 'online', allShut: 'Windows and doors closed', home: 'Home', family: 'Family', rooms: 'Rooms', noEvents: 'No events', today: 'Today', tomorrow: 'Tomorrow', week: 'Week', armed: 'Armed', disarmed: 'Disarmed', closed: 'Closed', good: 'Good', fair: 'Fair', poor: 'Poor', details: 'Details' },
 };
 
 const WEATHER_ICONS = {
@@ -27,6 +27,12 @@ const MDI = {
 const icon = name => (window.customIcons && window.customIcons.sand ? 'sand:' + name : MDI[name] || 'mdi:circle-outline');
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const resolve = path => (path.startsWith('/') ? path : '/' + location.pathname.split('/')[1] + '/' + path);
+function navigate(path) {
+    history.pushState(null, '', resolve(path));
+    window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+}
 
 const STYLE = `
     :host { display: block; height: 100%; }
@@ -97,12 +103,15 @@ class SchiefersandCard extends HTMLElement {
         if (type === 'more') {
             this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: arg } }));
         } else if (type === 'navigate') {
-            history.pushState(null, '', arg);
-            window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+            navigate(arg);
         } else if (type === 'toggle') {
             const ids = arg.split(',');
             const anyOn = ids.some(id => this.state(id)?.state === 'on');
             this._hass.callService('homeassistant', anyOn ? 'turn_off' : 'turn_on', { entity_id: ids });
+        } else if (type === 'off') {
+            this._hass.callService('homeassistant', 'turn_off', { entity_id: arg.split(',') });
+        } else if (type === 'on') {
+            this._hass.callService('homeassistant', 'turn_on', { entity_id: arg.split(',') });
         } else if (type === 'run') {
             const domain = arg.split('.')[0];
             const service = ['button', 'input_button'].includes(domain) ? [domain, 'press'] : ['homeassistant', 'turn_on'];
@@ -111,7 +120,7 @@ class SchiefersandCard extends HTMLElement {
     }
 
     missing(entity) {
-        return `<div class="muted">${esc(this.t.missing)}: ${esc(entity)}</div>`;
+        return `<div class="muted" style="overflow-wrap:anywhere;font-size:11px" title="${esc(this.t.missing)}">${esc(this.t.missing)}: ${esc(entity)}</div>`;
     }
 }
 
@@ -157,7 +166,7 @@ class WeatherCard extends SchiefersandCard {
         ] };
     }
     validate(config) { if (!config.entity) throw new Error('entity fehlt (weather.…)'); }
-    watched() { return [this.config.entity]; }
+    watched() { return [this.config.entity, this.config.temperature, this.config.rain].filter(Boolean); }
     extraSignature() { return this._forecast; }
     getCardSize() { return 4; }
 
@@ -194,7 +203,14 @@ class WeatherCard extends SchiefersandCard {
             .temp { font-size: 46px; font-weight: 200; line-height: 1; white-space: nowrap; }
             .sub { font-size: 12px; opacity: .75; }
             .days { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; text-align: center; gap: 4px; }
-            .days ha-icon { margin: 4px 0; }`;
+            .days ha-icon { margin: 4px 0; }
+            .label { font-size: 11px; font-weight: 500; letter-spacing: .15em; text-transform: uppercase; opacity: .75; }
+            .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+            .hero { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+            .hero .temp { font-size: 68px; }
+            .details { text-align: right; font-size: 12px; opacity: .85; line-height: 1.9; }
+            .large .days { border-top: 1px solid rgba(255,255,255,.15); padding-top: 16px; }
+            ${this.config.large ? 'ha-card { min-height: 300px; padding: 24px; }' : ''}`;
     }
     render() {
         const weather = this.state(this.config.entity);
@@ -202,6 +218,37 @@ class WeatherCard extends SchiefersandCard {
         const condition = this._hass.formatEntityState ? this._hass.formatEntityState(weather) : weather.state;
         const unit = weather.attributes.temperature_unit || '°C';
         const days = (this._forecast || []).slice(0, this.config.days ?? 5);
+        const current = this.config.temperature ? this.state(this.config.temperature)?.state : weather.attributes.temperature;
+        const forecast = days.length ? `<div class="days">${days.map(d => `
+                <div>
+                    <div class="sub">${new Date(d.datetime).toLocaleDateString(this.language, { weekday: 'short' })}</div>
+                    <ha-icon icon="${icon(WEATHER_ICONS[d.condition] || 'cloud')}"></ha-icon>
+                    <div class="num">${this.number(d.temperature)}°</div>
+                    <div class="sub num">${d.templow == null ? '' : this.number(d.templow) + '°'}</div>
+                </div>`).join('')}</div>` : '';
+        if (this.config.large) {
+            const a = weather.attributes;
+            const whole = v => Math.round(Number(v)).toLocaleString(this.language);
+            const rain = this.state(this.config.rain);
+            const details = [
+                a.humidity != null ? `${whole(a.humidity)} % ${this.t.humidity}` : '',
+                a.pressure != null ? `${whole(a.pressure)} ${esc(a.pressure_unit || 'hPa')}` : '',
+                a.wind_speed != null ? `${whole(a.wind_speed)} ${esc(a.wind_speed_unit || 'km/h')}${a.wind_gust_speed != null ? ` · ${this.t.gusts} ${whole(a.wind_gust_speed)}` : ''}` : '',
+                rain ? `${this.number(rain.state)} ${esc(rain.attributes.unit_of_measurement || 'mm')} ${this.t.rain}` : '',
+            ].filter(Boolean);
+            return `
+                <div class="large top" data-action="more" data-arg="${esc(this.config.entity)}">
+                    <div>
+                        <div class="label">${esc(this.friendly(this.config.entity, this.config.name))}</div>
+                        <div class="hero">
+                            <span class="temp num">${this.number(current)}°</span>
+                            <div><ha-icon icon="${icon(WEATHER_ICONS[weather.state] || 'cloud')}" style="--mdc-icon-size:32px"></ha-icon><div style="font-size:16px">${esc(condition)}</div></div>
+                        </div>
+                    </div>
+                    <div class="details num">${details.join('<br>')}</div>
+                </div>
+                <div class="large">${forecast}</div>`;
+        }
         return `
             <div class="row" data-action="more" data-arg="${esc(this.config.entity)}">
                 <ha-icon icon="${icon(WEATHER_ICONS[weather.state] || 'cloud')}" style="--mdc-icon-size:44px"></ha-icon>
@@ -209,15 +256,9 @@ class WeatherCard extends SchiefersandCard {
                     <div style="font-size:18px">${esc(condition)}</div>
                     <div class="sub">${esc(this.friendly(this.config.entity, this.config.name))}</div>
                 </div>
-                <div class="temp num">${this.number(weather.attributes.temperature)} ${esc(unit)}</div>
+                <div class="temp num">${this.number(current)} ${esc(unit)}</div>
             </div>
-            ${days.length ? `<div class="days">${days.map(d => `
-                <div>
-                    <div class="sub">${new Date(d.datetime).toLocaleDateString(this.language, { weekday: 'short' })}</div>
-                    <ha-icon icon="${icon(WEATHER_ICONS[d.condition] || 'cloud')}"></ha-icon>
-                    <div class="num">${this.number(d.temperature)}°</div>
-                    <div class="sub num">${d.templow == null ? '' : this.number(d.templow) + '°'}</div>
-                </div>`).join('')}</div>` : ''}`;
+            ${forecast}`;
     }
 }
 
@@ -344,14 +385,15 @@ class SceneCard extends SchiefersandCard {
     styles() {
         return `.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
             button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 8px; border-radius: 16px; background: var(--secondary-background-color); text-align: center; font-size: 13px; font-weight: 500; }
-            button ha-icon { color: var(--primary-color); }`;
+            button ha-icon { color: var(--primary-color); }
+            ${this.config.large ? 'ha-card { min-height: 300px; padding: 12px; } .grid { flex: 1; grid-auto-rows: 1fr; gap: 8px; } button { justify-content: center; border-radius: 16px; } button ha-icon { --mdc-icon-size: 28px; }' : ''}`;
     }
     render() {
         return `
             ${this.config.title ? `<div class="title">${esc(this.config.title)}</div>` : ''}
             <div class="grid">${this.config.entities.map(entry).map(item => `
                 <button data-action="run" data-arg="${esc(item.entity)}">
-                    <ha-icon icon="${esc(item.icon || this.state(item.entity)?.attributes.icon || icon('sparkles'))}"></ha-icon>
+                    <ha-icon icon="${esc(item.icon || this.state(item.entity)?.attributes.icon || icon('sparkles'))}" ${item.color ? `style="color:${esc(item.color)}"` : ''}></ha-icon>
                     <span>${esc(this.friendly(item.entity, item.name))}</span>
                 </button>`).join('')}
             </div>`;
@@ -372,12 +414,47 @@ class RoomCard extends SchiefersandCard {
         ] };
     }
     validate(config) { if (!config.name) throw new Error('name fehlt'); }
-    watched() { return [this.config.temperature, ...(this.config.lights || []), ...(this.config.windows || [])]; }
+    watched() { return [this.config.temperature, ...(this.config.lights || []), ...(this.config.windows || []), ...(this.config.services || [])]; }
     styles() {
         return `.temp { font-size: 24px; font-weight: 300; }
-            .open { color: var(--warning-color); font-weight: 500; }`;
+            .open { color: var(--warning-color); font-weight: 500; }
+            .tile { display: flex; flex-direction: column; gap: 14px; cursor: pointer; }
+            .tile .head { display: flex; justify-content: space-between; align-items: flex-start; }
+            .tile .badge { width: 36px; height: 36px; --mdc-icon-size: 19px; }
+            .tile .temp { font-size: 20px; }
+            .tile .muted { font-size: 12px; }`;
+    }
+    action(type, arg) {
+        // Kachel antippen öffnet die Seite, der Kreis schaltet das Licht
+        if (type === 'toggle') this._switched = true;
+        if (type === 'navigate' && this._switched) { this._switched = false; return; }
+        super.action(type, arg);
+        if (type === 'toggle') setTimeout(() => { this._switched = false; });
+    }
+    tile() {
+        const { name, temperature, lights = [], windows = [], services = [], navigation_path: path } = this.config;
+        const lit = lights.filter(id => this.state(id)?.state === 'on').length;
+        const open = windows.filter(id => this.state(id)?.state === 'on').length;
+        let status = '';
+        if (services.length) status = `${services.filter(id => this.state(id)?.state === 'on').length} ${this.t.of} ${services.length} ${this.t.online}`;
+        else if (lights.length === 1) status = lit ? this.t.lightOn : this.t.lightOff;
+        else if (lights.length) status = lit ? `${lit} ${this.t.of} ${lights.length} ${this.t.on.toLowerCase()}` : this.t.lightOff;
+        const temp = temperature ? this.state(temperature)?.state : undefined;
+        return `
+            <div class="tile" ${path ? `data-action="navigate" data-arg="${esc(path)}" role="link" tabindex="0"` : ''}>
+                <div class="head">
+                    <button class="badge ${lit ? 'on' : ''}" ${lights.length ? `data-action="toggle" data-arg="${esc(lights.join(','))}" aria-pressed="${lit > 0}" aria-label="${esc(name)}: Licht"` : ''}>
+                        <ha-icon icon="${esc(this.config.icon || icon('home'))}"></ha-icon></button>
+                    ${temperature ? `<span class="temp num">${this.number(temp)}°</span>` : ''}
+                </div>
+                <div>
+                    <div class="name">${esc(name)}</div>
+                    <div class="muted">${open ? `<span class="open">${open} ${this.t.open}</span> · ` : ''}${status}</div>
+                </div>
+            </div>`;
     }
     render() {
+        if (this.config.layout === 'tile') return this.tile();
         const { name, temperature, lights = [], windows = [], navigation_path: path } = this.config;
         const lit = lights.filter(id => this.state(id)?.state === 'on').length;
         const open = windows.filter(id => this.state(id)?.state === 'on').length;
@@ -478,6 +555,446 @@ class StatusCard extends SchiefersandCard {
     }
 }
 
+// --- Behälter: erzeugen die enthaltenen Karten und reichen hass weiter ---
+class ContainerCard extends HTMLElement {
+    constructor() {
+        super();
+        this.attachShadow({ mode: 'open' });
+        this._children = [];
+    }
+    setConfig(config) {
+        this.config = config;
+        this.build();
+    }
+    set hass(hass) {
+        this._hass = hass;
+        this._children.forEach(child => { child.hass = hass; });
+    }
+    getCardSize() { return 6; }
+
+    async create(config, slot) {
+        const helpers = await window.loadCardHelpers();
+        let element = helpers.createCardElement(config);
+        const adopt = el => {
+            el.addEventListener('ll-rebuild', event => {
+                event.stopPropagation();
+                const next = helpers.createCardElement(config);
+                adopt(next);
+                this._children[this._children.indexOf(el)] = next;
+                el.replaceWith(next);
+            }, { once: true });
+            if (this._hass) el.hass = this._hass;
+        };
+        adopt(element);
+        slot.appendChild(element);
+        this._children.push(element);
+        return element;
+    }
+}
+
+class GridCard extends ContainerCard {
+    static getStubConfig() { return { columns: 2, cards: [] }; }
+    async build() {
+        const columns = Number(this.config.columns) || 2, min = Number(this.config.min_width) || 180, gap = 10;
+        this.shadowRoot.innerHTML = `<style>:host { display: block; }
+            .grid { display: grid; gap: ${gap}px; grid-template-columns: repeat(auto-fill, minmax(max(${min}px, calc((100% - ${(columns - 1) * gap}px) / ${columns})), 1fr)); }
+            .grid > div { min-width: 0; }</style><div class="grid"></div>`;
+        this._children = [];
+        const grid = this.shadowRoot.querySelector('.grid');
+        const slots = (this.config.cards || []).map(() => grid.appendChild(document.createElement('div')));
+        await Promise.all((this.config.cards || []).map((card, i) => this.create(card, slots[i])));
+    }
+}
+
+class LayoutCard extends ContainerCard {
+    static getStubConfig() { return { main: [] }; }
+    async build() {
+        const hasAside = Boolean(this.config.aside?.length);
+        this.shadowRoot.innerHTML = `<style>
+            :host { display: block; }
+            /* Panel-Ansichten nehmen Karten Ecken, Rand und Schatten: hier zurückholen */
+            .page { --ha-card-border-radius: var(--restore-card-border-radius); --ha-card-border-width: var(--restore-card-border-width); --ha-card-box-shadow: var(--restore-card-box-shadow); }
+            .page { display: grid; gap: 20px; padding: 16px; box-sizing: border-box; align-items: start;
+                grid-template-columns: ${this.config.sidebar ? '250px ' : ''}minmax(0, 1fr)${hasAside ? ' minmax(280px, 24%)' : ''};
+                grid-template-rows: auto 1fr; }
+            .sidebar { grid-row: 1 / span 3; grid-column: 1; position: sticky; top: calc(var(--header-height, 56px) + 8px); }
+            .header { grid-column: ${this.config.sidebar ? '2' : '1'} / -1; }
+            .stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+            .medium { grid-template-columns: ${this.config.sidebar ? '220px ' : ''}minmax(0, 1fr); }
+            .medium .aside { grid-column: -2; }
+            .narrow { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 10px; }
+            .narrow > * { grid-column: 1 !important; grid-row: auto !important; }
+            .narrow .sidebar { position: static; }
+        </style>
+        <div class="page">
+            ${this.config.sidebar ? '<div class="sidebar"></div>' : ''}
+            <div class="header"></div>
+            <div class="stack main"></div>
+            ${hasAside ? '<div class="stack aside"></div>' : ''}
+        </div>`;
+        this._children = [];
+        const at = selector => this.shadowRoot.querySelector(selector);
+        const page = at('.page');
+        this._observer?.disconnect();
+        this._observer = new ResizeObserver(([entry]) => {
+            const width = entry.contentRect.width;
+            page.classList.toggle('narrow', width < 700);
+            page.classList.toggle('medium', width >= 700 && width < 1150);
+            this._sidebar?.toggleAttribute('narrow', width < 700);
+        });
+        this._observer.observe(this);
+        const slots = list => (list || []).map(card => [card, at('.page').ownerDocument.createElement('div')]);
+        const fill = async (list, parent) => {
+            const pairs = slots(list);
+            pairs.forEach(([, slot]) => parent.appendChild(slot));
+            await Promise.all(pairs.map(([card, slot]) => this.create(card, slot)));
+        };
+        const jobs = [fill(this.config.main, at('.main'))];
+        if (hasAside) jobs.push(fill(this.config.aside, at('.aside')));
+        if (this.config.header) jobs.push(this.create(this.config.header, at('.header')));
+        if (this.config.sidebar) {
+            jobs.push(this.create(this.config.sidebar, at('.sidebar')).then(el => {
+                this._sidebar = el;
+                el.toggleAttribute('narrow', page.classList.contains('narrow'));
+            }));
+        }
+        await Promise.all(jobs);
+    }
+}
+
+// --- Seitenleiste mit Uhr, Navigation, Räumen und Familie ---
+const PERSON_COLORS = ['#5B7C99', '#D4A373', '#9B89B3', '#6B9080', '#C2702E'];
+
+class SidebarCard extends SchiefersandCard {
+    static getStubConfig() { return { items: [], rooms: [], persons: [] }; }
+    connectedCallback() {
+        this._timer = setInterval(() => this.update(), 1000);
+        this._onLocation = () => this.update();
+        window.addEventListener('location-changed', this._onLocation);
+        window.addEventListener('popstate', this._onLocation);
+    }
+    disconnectedCallback() {
+        clearInterval(this._timer);
+        window.removeEventListener('location-changed', this._onLocation);
+        window.removeEventListener('popstate', this._onLocation);
+    }
+    static get observedAttributes() { return ['narrow']; }
+    attributeChangedCallback() { this._signature = null; this.update(); }
+    watched() {
+        const rooms = this.config.rooms || [];
+        return [...rooms.map(r => r.temperature), ...rooms.flatMap(r => r.lights || []), ...(this.config.persons || []).map(p => entry(p).entity)].filter(Boolean);
+    }
+    extraSignature() { return new Date().toTimeString().slice(0, 5) + location.pathname; }
+    getCardSize() { return 12; }
+    styles() {
+        return `ha-card { justify-content: space-between; gap: 14px; padding: 18px 14px; min-height: calc(100vh - var(--header-height, 56px) - 40px); }
+            .clock { text-align: center; padding-bottom: 16px; border-bottom: 1px solid var(--divider-color); }
+            .time { font-size: 48px; font-weight: 200; line-height: 1; color: var(--primary-color); }
+            .date { font-size: 10px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--secondary-text-color); margin-top: 10px; }
+            .nav, .rooms { display: flex; flex-direction: column; gap: 2px; }
+            .nav button, .rooms button { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-radius: 14px; font-size: 13px; color: var(--secondary-text-color); }
+            .nav button { padding: 9px 12px; --mdc-icon-size: 17px; }
+            .rooms button { padding: 7px 10px; font-size: 12px; color: var(--primary-text-color); }
+            .nav button.active { background: var(--primary-background-color); color: var(--primary-text-color); font-weight: 600; }
+            .rooms button.active { background: var(--primary-text-color); color: var(--card-background-color); font-weight: 600; }
+            .block { border-top: 1px solid var(--divider-color); padding-top: 12px; }
+            .block > .title { display: flex; justify-content: space-between; padding: 0 10px 6px; font-size: 10px; }
+            .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--divider-color); flex: none; }
+            .dot.on { background: var(--schiefersand-sand, #D4A373); }
+            .family { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 16px; background: var(--primary-background-color); }
+            .avatar { width: 28px; height: 28px; border-radius: 50%; margin-left: -7px; border: 2px solid var(--card-background-color); color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+            .avatar.away { opacity: .35; }
+            :host([narrow]) ha-card { min-height: 0; padding: 10px; }
+            :host([narrow]) .clock, :host([narrow]) .block { display: none; }
+            :host([narrow]) .nav { flex-direction: row; overflow-x: auto; }
+            :host([narrow]) .nav button { white-space: nowrap; }`;
+    }
+    action(type, arg) {
+        super.action(type, arg);
+        if (type === 'navigate') { this.update(); window.scrollTo(0, 0); }
+    }
+    render() {
+        const now = new Date();
+        const here = location.pathname;
+        const active = path => (resolve(path) === here ? 'active' : '');
+        const rooms = this.config.rooms || [], persons = (this.config.persons || []).map(entry);
+        const atHome = persons.filter(p => this.state(p.entity)?.state === 'home').length;
+        return `
+            <div>
+                <div class="clock">
+                    <div class="time num">${now.toLocaleTimeString(this.language, { hour: '2-digit', minute: '2-digit' })}</div>
+                    <div class="date">${now.toLocaleDateString(this.language, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+                </div>
+                <div class="nav" style="margin-top:12px">${(this.config.items || []).map(i => `
+                    <button class="${active(i.path)}" data-action="navigate" data-arg="${esc(i.path)}">
+                        <span>${esc(i.name)}</span><ha-icon icon="${esc(i.icon)}"></ha-icon>
+                    </button>`).join('')}
+                </div>
+                ${rooms.length ? `<div class="block" style="margin-top:12px">
+                    <div class="title"><span>${this.t.rooms}</span><span>${rooms.length}</span></div>
+                    <div class="rooms">${rooms.map(r => `
+                        <button class="${active(r.path)}" data-action="navigate" data-arg="${esc(r.path)}">
+                            <span class="row" style="gap:8px"><span class="dot ${(r.lights || []).some(id => this.state(id)?.state === 'on') ? 'on' : ''}"></span>${esc(r.name)}</span>
+                            <span class="num" style="opacity:.7;font-size:11px">${r.temperature ? this.number(this.state(r.temperature)?.state) + '°' : ''}</span>
+                        </button>`).join('')}
+                    </div>
+                </div>` : ''}
+            </div>
+            ${persons.length ? `<div class="block">
+                <div class="muted" style="font-size:11px;padding:0 4px 6px">${this.t.home} (${atHome}/${persons.length})</div>
+                <div class="family">
+                    <span class="muted" style="font-size:11px">${this.t.family}</span>
+                    <span>${persons.map((p, i) => {
+                        const name = this.friendly(p.entity, p.name);
+                        const home = this.state(p.entity)?.state === 'home';
+                        return `<button class="avatar ${home ? '' : 'away'}" style="background:${esc(p.color || PERSON_COLORS[i % PERSON_COLORS.length])}" title="${esc(name)}" data-action="more" data-arg="${esc(p.entity)}">${esc(name.slice(0, 1))}</button>`;
+                    }).join('')}</span>
+                </div>
+            </div>` : ''}`;
+    }
+}
+
+// --- Begrüßung über den Spalten, ohne Kartenhintergrund ---
+const BARE = 'ha-card { background: none; border: none; box-shadow: none; padding: 0 4px; }';
+
+class GreetingCard extends SchiefersandCard {
+    static getStubConfig() { return {}; }
+    connectedCallback() { this._timer = setInterval(() => this.update(), 30000); }
+    disconnectedCallback() { clearInterval(this._timer); }
+    watched() { return [this.config.weather, this.config.temperature, ...(this.config.openings || [])].filter(Boolean); }
+    extraSignature() { return new Date().getHours() + (this._hass.user?.name || ''); }
+    styles() {
+        return `${BARE} .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; }
+            h1 { margin: 0; font-size: 24px; font-weight: 300; }`;
+    }
+    render() {
+        const hour = new Date().getHours();
+        const greeting = hour >= 5 && hour < 11 ? this.t.morning : hour >= 11 && hour < 18 ? this.t.day : hour >= 18 && hour < 22 ? this.t.evening : this.t.night;
+        const name = this.config.name || this._hass.user?.name || '';
+        const weather = this.state(this.config.weather);
+        const temp = this.config.temperature ? this.state(this.config.temperature)?.state : weather?.attributes.temperature;
+        const open = (this.config.openings || []).filter(id => ['on', 'open'].includes(this.state(id)?.state)).length;
+        const summary = this.config.title ? [] : [
+            temp != null ? `${this.number(temp)}°` : '',
+            weather ? (this._hass.formatEntityState ? this._hass.formatEntityState(weather) : weather.state) : '',
+            this.config.openings?.length ? (open ? `${open} ${this.t.open}` : this.t.allShut) : '',
+        ].filter(Boolean);
+        return `<div class="line">
+            <h1>${this.config.title ? esc(this.config.title) : `${greeting}${name ? ', ' + esc(name) : ''}`}</h1>
+            <span class="muted" style="font-size:12px">${summary.map(esc).join(' · ')}</span>
+        </div>`;
+    }
+}
+
+// --- "7 von 13 Lichtern an" ---
+class LightsCard extends SchiefersandCard {
+    static getStubConfig() { return { entities: [] }; }
+    validate(config) { if (!config.entities?.length) throw new Error('entities fehlt'); }
+    watched() { return this.config.entities; }
+    getCardSize() { return 1; }
+    styles() {
+        return `${BARE} .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+            button { padding: 6px 14px; border-radius: 99px; border: 1px solid var(--divider-color); background: var(--card-background-color); font-size: 12px; font-weight: 500; }`;
+    }
+    render() {
+        const lit = this.config.entities.filter(id => this.state(id)?.state === 'on').length;
+        return `<div class="line">
+            <span class="muted" style="font-size:12px">${lit} ${this.t.of} ${this.config.entities.length} ${this.t.lightsOn}</span>
+            <button data-action="${lit ? 'off' : 'on'}" data-arg="${esc(this.config.entities.join(','))}">${lit ? this.t.allOff : this.t.allOn}</button>
+        </div>`;
+    }
+}
+
+// --- Fahrzeuge kompakt ---
+class VehiclesCard extends SchiefersandCard {
+    static getStubConfig() { return { vehicles: [] }; }
+    validate(config) { if (!config.vehicles?.length) throw new Error('vehicles fehlt'); }
+    watched() { return this.config.vehicles.flatMap(v => [v.fuel, v.range, v.lock]).filter(Boolean); }
+    getCardSize() { return 3; }
+    styles() {
+        return `ha-card { justify-content: flex-start; }
+            .head { display: flex; justify-content: space-between; }
+            .bar { height: 6px; border-radius: 99px; background: var(--secondary-background-color); overflow: hidden; margin-top: 6px; }
+            .bar div { height: 100%; }
+            .badge { width: 32px; height: 32px; --mdc-icon-size: 16px; }
+            .badge.locked { color: var(--success-color); } .badge.unlocked { color: var(--warning-color); }`;
+    }
+    render() {
+        return `
+            <div class="head">
+                <span class="title">${esc(this.config.title || 'Fahrzeuge')}</span>
+                ${this.config.navigation_path ? `<button class="muted" style="font-size:11px" data-action="navigate" data-arg="${esc(this.config.navigation_path)}">${this.t.details} →</button>` : ''}
+            </div>
+            ${this.config.vehicles.map((v, i) => {
+                const range = this.state(v.range), lock = this.state(v.lock);
+                const level = Math.max(0, Math.min(100, Number(this.state(v.fuel)?.state) || 0));
+                const locked = lock && (v.lock.startsWith('lock.') ? lock.state === 'locked' : lock.state === 'off');
+                return `
+                <div class="row">
+                    <div class="grow">
+                        <div class="row" style="justify-content:space-between">
+                            <span class="name">${esc(v.name)}</span>
+                            <span class="muted num" style="font-size:12px">${range ? this.number(range.state, 0) : '–'} km</span>
+                        </div>
+                        <div class="bar"><div style="width:${level}%;background:${esc(v.color || (i % 2 ? '#6B9080' : 'var(--primary-color)'))}"></div></div>
+                    </div>
+                    <button class="badge ${lock ? (locked ? 'locked' : 'unlocked') : ''}" data-action="more" data-arg="${esc(v.lock || '')}" aria-label="${esc(v.name)}: ${lock ? (locked ? this.t.locked : this.t.unlocked) : '–'}">
+                        <ha-icon icon="${icon(lock && !locked ? 'unlock' : 'lock')}"></ha-icon></button>
+                </div>`;
+            }).join('')}`;
+    }
+}
+
+// --- Energie auf einen Blick ---
+class EnergyCard extends SchiefersandCard {
+    static getStubConfig() { return { entity: '' }; }
+    validate(config) { if (!config.entity) throw new Error('entity fehlt'); }
+    watched() { return [this.config.entity, this.config.badge, ...(this.config.secondary || []).map(i => i.entity)].filter(Boolean); }
+    getCardSize() { return 3; }
+    styles() {
+        return `ha-card { justify-content: space-between; cursor: pointer; }
+            .head { display: flex; justify-content: space-between; }
+            .pill { padding: 2px 10px; border-radius: 99px; background: var(--secondary-background-color); font-size: 11px; font-weight: 600; }
+            .big { font-size: 28px; font-weight: 300; }`;
+    }
+    power(id) {
+        const entity = this.state(id);
+        const value = Number(entity?.state);
+        if (!entity || !Number.isFinite(value)) return '–';
+        const unit = entity.attributes.unit_of_measurement || '';
+        if (unit === 'W' && Math.abs(value) >= 1000) return `${this.number(value / 1000)} kW`;
+        return `${value.toLocaleString(this.language, { maximumFractionDigits: 1 })} ${unit}`;
+    }
+    render() {
+        const badge = this.state(this.config.badge);
+        return `
+            <div class="head">
+                <span class="title">${esc(this.config.title || 'Solar & Energie')}</span>
+                ${badge ? `<span class="pill">${this.number(badge.state, 0)} % ${esc(this.config.badge_label || '')}</span>` : ''}
+            </div>
+            <div data-action="${this.config.navigation_path ? 'navigate' : 'more'}" data-arg="${esc(this.config.navigation_path || this.config.entity)}">
+                <span class="big num">${esc(this.power(this.config.entity))}</span>
+                <span class="muted">${esc(this.config.label || '')}</span>
+            </div>
+            <div class="muted num" style="font-size:12px">${(this.config.secondary || []).map(i => `${esc(i.name)} ${esc(this.power(i.entity))}`).join(' · ')}</div>`;
+    }
+}
+
+// --- Die nächsten Termine ---
+class AgendaCard extends SchiefersandCard {
+    static getStubConfig(hass) { return { entities: Object.keys(hass.states).filter(id => id.startsWith('calendar.')).slice(0, 3) }; }
+    validate(config) { if (!config.entities?.length) throw new Error('entities fehlt'); }
+    watched() { return this.config.entities.map(i => entry(i).entity); }
+    extraSignature() { return this._events; }
+    getCardSize() { return 4; }
+    connectedCallback() {
+        this._timer = setInterval(() => this.load(), 5 * 60 * 1000);
+        if (this._hass && this.config) this.load();
+    }
+    disconnectedCallback() { clearInterval(this._timer); }
+    update() {
+        if (this._hass && this.config) {
+            const key = this.watched().map(id => this.state(id)?.last_updated).join();
+            if (key !== this._loadedFor) { this._loadedFor = key; this.load(); }
+        }
+        super.update();
+    }
+    async load() {
+        const start = new Date();
+        const end = new Date(start.getTime() + (this.config.days || 7) * 864e5);
+        const lists = await Promise.all(this.config.entities.map(entry).map(async (item, i) => {
+            if (!this.state(item.entity)) return [];
+            try {
+                const events = await this._hass.callApi('GET', `calendars/${item.entity}?start=${start.toISOString()}&end=${end.toISOString()}`);
+                return events.map(e => ({ ...e, color: item.color || ['#D4A373', '#6B9080', '#5B7C99', '#9B89B3'][i % 4] }));
+            } catch {
+                return [];
+            }
+        }));
+        const time = e => new Date(e.start.dateTime || e.start.date + 'T00:00:00').getTime();
+        this._events = lists.flat().sort((a, b) => time(a) - time(b)).slice(0, this.config.max || 4);
+        super.update();
+    }
+    styles() {
+        return `ha-card { justify-content: flex-start; gap: 4px; }
+            .head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+            .event { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--divider-color); }
+            .event:last-child { border: 0; }
+            .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 5px; }`;
+    }
+    when(e) {
+        const allDay = !e.start.dateTime;
+        const start = new Date(e.start.dateTime || e.start.date + 'T00:00:00');
+        const days = Math.round((new Date(start).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+        const day = days <= 0 ? this.t.today : days === 1 ? this.t.tomorrow : start.toLocaleDateString(this.language, { weekday: 'short', day: 'numeric', month: 'short' });
+        if (allDay) return day;
+        const clock = d => d.toLocaleTimeString(this.language, { hour: '2-digit', minute: '2-digit' });
+        return `${day} · ${clock(start)} – ${clock(new Date(e.end.dateTime))}`;
+    }
+    render() {
+        const now = new Date();
+        const thursday = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+        thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+        const week = Math.ceil(((thursday - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+        const events = this._events || [];
+        return `
+            <div class="head"><span class="title">${esc(this.config.title || 'Kalender')}</span><span class="muted" style="font-size:11px">${this.t.week} ${week}</span></div>
+            ${events.length ? events.map(e => `
+                <div class="event">
+                    <div class="grow"><div class="name">${esc(e.summary)}</div><div class="muted" style="font-size:12px">${esc(this.when(e))}</div></div>
+                    <span class="dot" style="background:${esc(e.color)}"></span>
+                </div>`).join('') : `<div class="muted">${this.t.noEvents}</div>`}`;
+    }
+}
+
+// --- Haus: Alarm, Türen, Luftqualität ---
+class HouseCard extends SchiefersandCard {
+    static getStubConfig() { return { rows: [] }; }
+    validate(config) { if (!config.rows?.length) throw new Error('rows fehlt'); }
+    watched() { return [this.config.alarm, ...this.config.rows.flatMap(r => r.entities || [r.entity])].filter(Boolean); }
+    getCardSize() { return 3; }
+    styles() {
+        return `ha-card { justify-content: flex-start; }
+            .head { display: flex; justify-content: space-between; align-items: center; }
+            .pill { padding: 2px 10px; border-radius: 99px; background: var(--secondary-background-color); font-size: 11px; font-weight: 600; }
+            .pill.armed, .warn { color: var(--warning-color); }
+            .ok { color: var(--success-color); }
+            button.line { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color); font-size: 13px; --mdc-icon-size: 16px; }`;
+    }
+    value(row) {
+        const ids = row.entities || [row.entity];
+        const found = ids.map(id => this.state(id)).filter(Boolean);
+        if (!found.length) return ['–', ''];
+        if (row.entities) {
+            const open = found.filter(e => ['on', 'open', 'unlocked'].includes(e.state)).length;
+            return open ? [`${open} ${this.t.open}`, 'warn'] : [this.t.closed, 'ok'];
+        }
+        const state = found[0], value = Number(state.state);
+        const unit = state.attributes.unit_of_measurement || '';
+        if (!Number.isFinite(value)) return [this._hass.formatEntityState ? this._hass.formatEntityState(state) : state.state, ''];
+        const rating = unit === 'ppm' ? ' · ' + (value < 800 ? this.t.good : value < 1400 ? this.t.fair : this.t.poor) : '';
+        return [`${value.toLocaleString(this.language, { maximumFractionDigits: 1 })} ${unit}${rating}`, ''];
+    }
+    render() {
+        const alarm = this.state(this.config.alarm);
+        const armed = alarm && alarm.state !== 'disarmed';
+        return `
+            <div class="head">
+                <span class="title">${esc(this.config.title || 'Haus')}</span>
+                ${alarm ? `<button class="pill ${armed ? 'armed' : ''}" data-action="more" data-arg="${esc(this.config.alarm)}">${armed ? this.t.armed : this.t.disarmed}</button>` : ''}
+            </div>
+            ${this.config.rows.map(row => {
+                const [text, tone] = this.value(row);
+                return `
+                <button class="line" data-action="more" data-arg="${esc((row.entities || [row.entity])[0])}">
+                    <ha-icon icon="${esc(row.icon || icon('home'))}"></ha-icon>
+                    <span class="grow">${esc(row.name)}</span>
+                    <span class="num ${tone}">${esc(text)}</span>
+                </button>`;
+            }).join('')}`;
+    }
+}
+
 const CARDS = [
     ['schiefersand-clock-card', ClockCard, 'Schiefersand Uhr', 'Große Uhr mit Datum und Begrüßung'],
     ['schiefersand-weather-card', WeatherCard, 'Schiefersand Wetter', 'Aktuelles Wetter mit Tagesvorhersage'],
@@ -488,6 +1005,15 @@ const CARDS = [
     ['schiefersand-room-card', RoomCard, 'Schiefersand Raum', 'Raum mit Temperatur, Fenstern und Licht'],
     ['schiefersand-vehicle-card', VehicleCard, 'Schiefersand Fahrzeug', 'Tank, Reichweite und Verriegelung'],
     ['schiefersand-status-card', StatusCard, 'Schiefersand Status', 'Liste für Haus, Sicherheit oder Homelab'],
+    ['schiefersand-layout-card', LayoutCard, 'Schiefersand Layout', 'Seitenleiste, Kopfzeile und Spalten für eine Panel-Ansicht'],
+    ['schiefersand-grid-card', GridCard, 'Schiefersand Raster', 'Karten nebeneinander'],
+    ['schiefersand-sidebar-card', SidebarCard, 'Schiefersand Seitenleiste', 'Uhr, Navigation, Räume und Familie'],
+    ['schiefersand-greeting-card', GreetingCard, 'Schiefersand Begrüßung', 'Begrüßung mit Wetter und Fensterstatus'],
+    ['schiefersand-lights-card', LightsCard, 'Schiefersand Lichter', 'Wie viele Lichter an sind, mit Schalter für alle'],
+    ['schiefersand-vehicles-card', VehiclesCard, 'Schiefersand Fahrzeuge', 'Mehrere Fahrzeuge kompakt'],
+    ['schiefersand-energy-card', EnergyCard, 'Schiefersand Energie', 'Erzeugung und Netz auf einen Blick'],
+    ['schiefersand-agenda-card', AgendaCard, 'Schiefersand Termine', 'Die nächsten Kalendereinträge'],
+    ['schiefersand-house-card', HouseCard, 'Schiefersand Haus', 'Alarm, Türen und Luftqualität'],
 ];
 
 window.customCards = window.customCards || [];

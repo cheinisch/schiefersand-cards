@@ -1,0 +1,52 @@
+# Eine Seite mit Seitenleiste. Entitäten sind Platzhalter.
+views:
+  - title: Übersicht
+    path: uebersicht
+    type: panel
+    cards:
+      - type: custom:schiefersand-layout-card
+        sidebar:
+          type: custom:schiefersand-sidebar-card
+          items:
+            - { name: Übersicht, path: uebersicht, icon: sand:layout-grid }
+          rooms:
+            - { name: Wohnzimmer, path: wohnzimmer, temperature: sensor.wohnzimmer_temperatur, lights: [light.wohnzimmer] }
+          persons:
+            - person.alex
+        header:
+          type: custom:schiefersand-greeting-card
+          weather: weather.zuhause
+          openings: [binary_sensor.terrassentuer]
+        main:
+          - type: custom:schiefersand-grid-card
+            columns: 2
+            min_width: 320
+            cards:
+              - type: custom:schiefersand-weather-card
+                entity: weather.zuhause
+                large: true
+              - type: custom:schiefersand-scene-card
+                large: true
+                entities:
+                  - { entity: scene.abend, name: Abend, icon: sand:sunset }
+                  - { entity: scene.gute_nacht, name: Gute Nacht, icon: sand:moon }
+          - type: custom:schiefersand-lights-card
+            entities: [light.wohnzimmer, light.balkon]
+          - type: custom:schiefersand-grid-card
+            columns: 4
+            min_width: 150
+            cards:
+              - type: custom:schiefersand-room-card
+                layout: tile
+                name: Wohnzimmer
+                icon: sand:sofa
+                temperature: sensor.wohnzimmer_temperatur
+                lights: [light.wohnzimmer]
+                navigation_path: wohnzimmer
+        aside:
+          - type: custom:schiefersand-agenda-card
+            entities: [calendar.familie]
+          - type: custom:schiefersand-house-card
+            alarm: alarm_control_panel.haus
+            rows:
+              - { name: Terrassentür, icon: sand:door-closed, entities: [binary_sensor.terrassentuer] }

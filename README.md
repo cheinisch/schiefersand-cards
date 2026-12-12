@@ -1,6 +1,6 @@
 # Schiefersand Cards
 
-Neun Karten für Home Assistant im Stil des [Schiefersand-Themes](https://github.com/cheinisch/schiefersand-theme).
+Karten für Home Assistant im Stil des [Schiefersand-Themes](https://github.com/cheinisch/schiefersand-theme).
 Ein Modul, ohne Build-Schritt. Die Farben folgen dem aktiven Theme, in Light und Dark.
 
 ![Light](images/light.png)
@@ -118,6 +118,26 @@ entities:
     name: Backup
     warn: ["failed"]             # optional: Zustände, die orange markiert werden
 ```
+
+## Ganze Seiten bauen
+
+Ab 0.2.0 lässt sich ein komplettes Dashboard mit Seitenleiste aufbauen. Ein Beispiel steht in
+[`examples/layout.yaml`](examples/layout.yaml). Die Layout-Karte gehört in eine Ansicht vom Typ `panel`.
+
+| Karte | Aufgabe | Wichtige Optionen |
+|---|---|---|
+| `schiefersand-layout-card` | Seitenleiste, Kopfzeile, Haupt- und Randspalte | `sidebar`, `header`, `main`, `aside` |
+| `schiefersand-grid-card` | Karten nebeneinander | `columns`, `min_width`, `cards` |
+| `schiefersand-sidebar-card` | Uhr, Navigation, Räume, Familie | `items`, `rooms`, `persons` |
+| `schiefersand-greeting-card` | Begrüßung oder Seitentitel | `title`, `weather`, `openings` |
+| `schiefersand-lights-card` | "3 von 8 Lichtern an" mit Schalter | `entities` |
+| `schiefersand-vehicles-card` | Mehrere Fahrzeuge kompakt | `vehicles`, `navigation_path` |
+| `schiefersand-energy-card` | Erzeugung und Netz | `entity`, `label`, `secondary`, `badge` |
+| `schiefersand-agenda-card` | Nächste Termine | `entities`, `days`, `max` |
+| `schiefersand-house-card` | Alarm, Türen, Luftqualität | `alarm`, `rows` |
+
+Außerdem neu: `large: true` bei Wetter und Szenen, `layout: tile` bei der Raumkarte.
+Pfade ohne führenden `/` gelten innerhalb des aktuellen Dashboards.
 
 ## Visueller Editor
 
