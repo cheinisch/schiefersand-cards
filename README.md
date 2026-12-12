@@ -118,6 +118,24 @@ Eigene Bilder liegen in `config/www/` und sind unter `/local/` erreichbar, am be
 transparentem Hintergrund. Auch eine `image.`- oder `camera.`-Entität ist möglich. Dieselben drei
 Optionen gelten je Eintrag unter `vehicles` in der `schiefersand-vehicles-card`.
 
+### Fahrzeugdetails
+
+Ab 0.7.0 gibt es vier Karten für eine eigene Fahrzeugseite. Alle Sensoren lassen sich im
+grafischen Editor auswählen, leere Felder werden ausgeblendet. Ein vollständiges Beispiel steht in
+[`examples/fahrzeug.yaml`](examples/fahrzeug.yaml).
+
+| Karte | Aufgabe |
+|---|---|
+| `schiefersand-vehicle-status-card` | Türen, Fenster, Klappen und Licht in der Draufsicht (vorne ist oben) |
+| `schiefersand-vehicle-service-card` | Ölservice, Inspektion, AdBlue, Kilometerstand, mit Warnung |
+| `schiefersand-trip-card` | Strecke, Fahrzeit, Tempo und Verbrauch |
+| `schiefersand-actions-card` | Tasten wie Blinken oder Hupen |
+
+Die Balken der Wartungskarte brauchen eine Bezugsgröße. Voreingestellt sind 15 000 km (Öl),
+30 000 km (Inspektion) und 9 000 km (AdBlue), bitte passend zum Fahrzeug ändern. Gewarnt wird ab
+500 km oder 30 Tagen. Die Steuerungskarte löst erst beim zweiten Tippen aus (`instant: true`
+schaltet das ab), Schlösser öffnen nur die Detailansicht.
+
 ### Status
 
 ```yaml

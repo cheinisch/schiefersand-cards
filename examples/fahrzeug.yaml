@@ -1,0 +1,56 @@
+# Fahrzeugseite (Ansicht vom Typ "sections"). Die Entitäts-IDs sind Platzhalter.
+title: Fahrzeug
+path: fahrzeug
+type: sections
+max_columns: 3
+sections:
+  - type: grid
+    cards:
+      - type: custom:schiefersand-vehicle-card
+        name: Kombi
+        graphic: kombi
+        fuel: sensor.auto_tank
+        range: sensor.auto_reichweite
+        lock: binary_sensor.auto_verriegelt
+        location: device_tracker.auto
+      - type: custom:schiefersand-actions-card
+        entities:
+          - button.auto_blinken
+          - button.auto_hupen_und_blinken
+          - lock.auto_tuerschloss
+  - type: grid
+    cards:
+      - type: custom:schiefersand-vehicle-status-card
+        door_fl: binary_sensor.auto_tuer_vorne_links
+        door_fr: binary_sensor.auto_tuer_vorne_rechts
+        door_rl: binary_sensor.auto_tuer_hinten_links
+        door_rr: binary_sensor.auto_tuer_hinten_rechts
+        window_fl: binary_sensor.auto_fenster_vorne_links
+        window_fr: binary_sensor.auto_fenster_vorne_rechts
+        window_rl: binary_sensor.auto_fenster_hinten_links
+        window_rr: binary_sensor.auto_fenster_hinten_rechts
+        sunroof: binary_sensor.auto_schiebedach
+        trunk: binary_sensor.auto_kofferraum
+        hood: binary_sensor.auto_motorhaube
+        light: sensor.auto_parklicht
+      - type: custom:schiefersand-vehicle-service-card
+        oil_distance: sensor.auto_oelservice_km
+        oil_days: sensor.auto_oelservice_tage
+        inspection_distance: sensor.auto_inspektion_km
+        inspection_days: sensor.auto_inspektion_tage
+        adblue: sensor.auto_adblue_reichweite
+        odometer: sensor.auto_kilometerstand
+  - type: grid
+    cards:
+      - type: custom:schiefersand-trip-card
+        title: Letzte Fahrt
+        distance: sensor.auto_fahrt_strecke
+        duration: sensor.auto_fahrt_dauer
+        speed: sensor.auto_fahrt_tempo
+        consumption: sensor.auto_fahrt_verbrauch
+      - type: custom:schiefersand-trip-card
+        title: Langzeit
+        distance: sensor.auto_gesamt_strecke
+        duration: sensor.auto_gesamt_dauer
+        speed: sensor.auto_gesamt_tempo
+        consumption: sensor.auto_gesamt_verbrauch

@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -1297,6 +1297,240 @@ class GridEditor extends ContainerEditor { static kind = 'grid'; }
 customElements.get('schiefersand-layout-editor') || customElements.define('schiefersand-layout-editor', LayoutEditor);
 customElements.get('schiefersand-grid-editor') || customElements.define('schiefersand-grid-editor', GridEditor);
 
+// --- Fahrzeugdetails: Zustand, Wartung, Fahrt, Steuerung ---
+const entitySelect = (name, domain) => ({ name, selector: { entity: { domain } } });
+const OPENING = ['binary_sensor', 'cover', 'sensor', 'input_boolean'];
+const NUMERIC = ['sensor', 'input_number', 'number'];
+const usable = entity => entity && !['unavailable', 'unknown', ''].includes(entity.state);
+// true = offen bzw. an, false = zu bzw. aus, null = nicht bekannt
+const isOpen = entity => (!usable(entity) ? null : !['off', 'closed', 'none', 'no_light', 'false', 'locked', '0'].includes(String(entity.state).toLowerCase()));
+const fields = (config, names) => names.map(n => config[n]).filter(Boolean);
+const heading = (config, fallback) => `<div class="title">${esc(config.title || fallback)}</div>`;
+
+const STATUS_FIELDS = ['all_doors', 'door_fl', 'door_fr', 'door_rl', 'door_rr', 'all_windows', 'window_fl', 'window_fr', 'window_rl', 'window_rr', 'sunroof', 'trunk', 'hood', 'light'];
+
+class VehicleStatusCard extends SchiefersandCard {
+    static getStubConfig() { return {}; }
+    static getConfigForm() {
+        return { schema: [{ name: 'title', selector: { text: {} } }, ...STATUS_FIELDS.map(n => entitySelect(n, OPENING))] };
+    }
+    getCardSize() { return 5; }
+    watched() { return fields(this.config, STATUS_FIELDS); }
+    styles() {
+        return `.body { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; }
+            .list { flex: 1 1 160px; min-width: 0; }
+            .line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 14px; border-bottom: 1px solid var(--divider-color); }
+            .line:last-child { border: 0; }
+            .line button { font-weight: 600; text-align: right; }
+            .ok { color: var(--success-color); } .bad { color: var(--warning-color); } .unknown { color: var(--disabled-text-color); }
+            .shell { fill: var(--secondary-background-color); stroke: var(--secondary-text-color); stroke-opacity: .5; }
+            .glass { fill: var(--primary-background-color); }
+            svg .ok { fill: var(--success-color); } svg .bad { fill: var(--warning-color); } svg .unknown { fill: var(--disabled-text-color); opacity: .35; }`;
+    }
+    // Einzelsensoren gehen vor, sonst zählt der Sammelsensor
+    group(prefix, total) {
+        const parts = [['fl', 'VL'], ['fr', 'VR'], ['rl', 'HL'], ['rr', 'HR']].map(([key, short]) => ({ key, short, id: this.config[`${prefix}_${key}`] }));
+        const all = this.config[total];
+        const own = parts.filter(p => p.id);
+        const states = own.map(p => isOpen(this.state(p.id)));
+        const open = own.filter((p, i) => states[i]).map(p => p.short);
+        let value = null;
+        if (open.length || isOpen(this.state(all)) === true) value = true;
+        else if (all ? isOpen(this.state(all)) === false : own.length && states.every(s => s === false)) value = false;
+        const part = key => {
+            const id = this.config[`${prefix}_${key}`];
+            return id ? isOpen(this.state(id)) : value;
+        };
+        return { used: own.length > 0 || Boolean(all), value, open, entity: all || own[0]?.id, part };
+    }
+    render() {
+        const german = this.language.startsWith('de');
+        const text = german
+            ? { title: 'Zustand', doors: 'Türen', windows: 'Fenster', sunroof: 'Schiebedach', trunk: 'Kofferraum', hood: 'Motorhaube', light: 'Licht', shut: 'Zu', empty: 'Sensoren im Editor auswählen' }
+            : { title: 'Status', doors: 'Doors', windows: 'Windows', sunroof: 'Sunroof', trunk: 'Trunk', hood: 'Hood', light: 'Lights', shut: 'Closed', empty: 'Pick sensors in the editor' };
+        const doors = this.group('door', 'all_doors'), windows = this.group('window', 'all_windows');
+        const css = v => (v === null ? 'unknown' : v ? 'bad' : 'ok');
+        const single = key => (this.config[key] ? isOpen(this.state(this.config[key])) : null);
+        const line = (label, value, words, entity) => `<div class="line"><span class="muted">${label}</span>
+            <button class="${css(value)}" data-action="more" data-arg="${esc(entity)}">${value === null ? '–' : words[value ? 0 : 1]}</button></div>`;
+        const openWords = group => [group.open.length && group.open.length < 4 ? `${group.open.join(', ')} ${this.t.open}` : this.t.open, text.shut];
+        const rows = [
+            doors.used ? line(text.doors, doors.value, openWords(doors), doors.entity) : '',
+            windows.used ? line(text.windows, windows.value, openWords(windows), windows.entity) : '',
+            ...['sunroof', 'trunk', 'hood'].map(k => (this.config[k] ? line(text[k], single(k), [this.t.open, text.shut], this.config[k]) : '')),
+            this.config.light ? line(text.light, single('light'), [this.t.on, this.t.off], this.config.light) : '',
+        ].join('');
+        const bar = (value, x, y, w, h) => `<rect class="${css(value)}" x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>`;
+        const seats = [['fl', 74], ['rl', 124], ['fr', 74], ['rr', 124]];
+        const svg = `<svg viewBox="0 0 120 220" width="104" height="190" aria-hidden="true">
+            <rect class="shell" x="22" y="6" width="76" height="208" rx="30"/>
+            <path class="glass" d="M32 66Q60 52 88 66L84 82H36Z"/><rect class="glass" x="40" y="92" width="40" height="62" rx="8"/><path class="glass" d="M36 166H84L86 180Q60 190 34 180Z"/>
+            ${seats.map(([key, y]) => bar(doors.part(key), key.endsWith('l') ? 19 : 96, y, 5, 44) + bar(windows.part(key), key.endsWith('l') ? 29 : 87, y + 6, 4, 32)).join('')}
+            ${bar(single('hood'), 44, 14, 32, 4)}${bar(single('trunk'), 44, 202, 32, 4)}${bar(single('sunroof'), 48, 120, 24, 5)}</svg>`;
+        return `${heading(this.config, text.title)}<div class="body">${svg}<div class="list">${rows || `<div class="muted">${text.empty}</div>`}</div></div>`;
+    }
+}
+
+const SERVICE_FIELDS = ['oil_distance', 'oil_days', 'inspection_distance', 'inspection_days', 'adblue', 'odometer'];
+const SERVICE_DEFAULTS = { oil_interval: 15000, inspection_interval: 30000, adblue_full: 9000, warn_distance: 500, warn_days: 30 };
+
+class VehicleServiceCard extends SchiefersandCard {
+    static getStubConfig() { return {}; }
+    static getConfigForm() {
+        const count = name => ({ name, selector: { number: { min: 0, max: 100000, mode: 'box' } } });
+        return { schema: [{ name: 'title', selector: { text: {} } }, ...SERVICE_FIELDS.map(n => entitySelect(n, NUMERIC)), ...Object.keys(SERVICE_DEFAULTS).map(count)] };
+    }
+    getCardSize() { return 5; }
+    watched() { return fields(this.config, SERVICE_FIELDS); }
+    styles() {
+        return `.bar { height: 6px; border-radius: 99px; background: var(--secondary-background-color); overflow: hidden; margin: 6px 0 4px; }
+            .bar div { height: 100%; background: var(--primary-color); }
+            .due .bar div { background: var(--warning-color); } .due .value { color: var(--warning-color); }
+            .item { display: block; width: 100%; font-size: 14px; }
+            .split { display: flex; justify-content: space-between; gap: 12px; }
+            .value { font-weight: 600; white-space: nowrap; }
+            .alert { border: 1px solid var(--warning-color); border-radius: 14px; padding: 10px 12px; font-size: 13px; font-weight: 600; }
+            .odo { border-top: 1px solid var(--divider-color); padding-top: 12px; align-items: center; }
+            .odo .value { font-size: 20px; font-weight: 300; }`;
+    }
+    value(key) {
+        const entity = this.state(this.config[key]);
+        const n = Number(entity?.state);
+        return usable(entity) && Number.isFinite(n) ? n : null;
+    }
+    option(key) { return Number(this.config[key] ?? SERVICE_DEFAULTS[key]); }
+    render() {
+        const german = this.language.startsWith('de');
+        const text = german
+            ? { title: 'Wartung', oil: 'Ölservice', inspection: 'Inspektion', adblue: 'AdBlue-Reichweite', odometer: 'Kilometerstand', days: 'Tage', due: 'fällig', inn: 'in', empty: 'Sensoren im Editor auswählen' }
+            : { title: 'Service', oil: 'Oil service', inspection: 'Inspection', adblue: 'AdBlue range', odometer: 'Odometer', days: 'days', due: 'due', inn: 'in', empty: 'Pick sensors in the editor' };
+        const km = n => `${this.number(n, 0)} km`;
+        const alerts = [];
+        const item = (label, distance, days, full, entity) => {
+            if (distance === null && days === null) return '';
+            const lowKm = distance !== null && distance <= this.option('warn_distance');
+            const lowDays = days !== null && days <= this.option('warn_days');
+            if (lowKm || lowDays) alerts.push(`${label} ${text.inn} ${lowKm ? km(distance) : `${this.number(days, 0)} ${text.days}`} ${text.due}`);
+            const share = distance !== null ? distance / full : null;
+            return `<button class="item ${lowKm || lowDays ? 'due' : ''}" data-action="more" data-arg="${esc(entity)}">
+                <span class="split"><span class="muted">${label}</span><span class="value num">${distance !== null ? km(distance) : `${this.number(days, 0)} ${text.days}`}</span></span>
+                ${share !== null ? `<div class="bar"><div style="width:${Math.max(2, Math.min(100, share * 100))}%"></div></div>` : ''}
+                ${distance !== null && days !== null ? `<span class="muted num" style="font-size:12px">${this.number(days, 0)} ${text.days}</span>` : ''}</button>`;
+        };
+        const items = [
+            item(text.oil, this.value('oil_distance'), this.value('oil_days'), this.option('oil_interval'), this.config.oil_distance || this.config.oil_days),
+            item(text.inspection, this.value('inspection_distance'), this.value('inspection_days'), this.option('inspection_interval'), this.config.inspection_distance || this.config.inspection_days),
+            item(text.adblue, this.value('adblue'), null, this.option('adblue_full'), this.config.adblue),
+        ].join('');
+        const odometer = this.value('odometer');
+        return `${heading(this.config, text.title)}
+            ${alerts.map(a => `<div class="alert">${a}</div>`).join('')}
+            ${items}
+            ${odometer !== null ? `<button class="split odo" data-action="more" data-arg="${esc(this.config.odometer)}"><span class="muted">${text.odometer}</span><span class="value num">${km(odometer)}</span></button>` : ''}
+            ${!items && odometer === null ? `<div class="muted">${text.empty}</div>` : ''}`;
+    }
+}
+
+const TRIP_FIELDS = ['distance', 'duration', 'speed', 'consumption'];
+
+class TripCard extends SchiefersandCard {
+    static getStubConfig() { return {}; }
+    static getConfigForm() {
+        return { schema: [{ name: 'title', selector: { text: {} } }, ...TRIP_FIELDS.map(n => entitySelect(n, NUMERIC))] };
+    }
+    getCardSize() { return 3; }
+    watched() { return fields(this.config, TRIP_FIELDS); }
+    styles() {
+        return `.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+            .tiles button { background: var(--secondary-background-color); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+            .big { display: block; font-size: 20px; font-weight: 300; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }`;
+    }
+    format(key) {
+        const entity = this.state(this.config[key]);
+        const n = Number(entity?.state);
+        if (!usable(entity) || !Number.isFinite(n)) return '–';
+        const unit = entity.attributes.unit_of_measurement || '';
+        if (key === 'duration') {
+            const minutes = Math.round(n * ({ d: 1440, h: 60, s: 1 / 60 }[unit] || 1));
+            return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} h`;
+        }
+        const value = n.toLocaleString(this.language, { maximumFractionDigits: key === 'consumption' ? 2 : 0 });
+        return key === 'consumption' ? value : `${value} ${esc(unit)}`;
+    }
+    render() {
+        const german = this.language.startsWith('de');
+        const text = german
+            ? { title: 'Letzte Fahrt', distance: 'Strecke', duration: 'Fahrzeit', speed: 'Ø Tempo', consumption: 'Ø Verbrauch', empty: 'Sensoren im Editor auswählen' }
+            : { title: 'Last trip', distance: 'Distance', duration: 'Driving time', speed: 'Avg. speed', consumption: 'Avg. consumption', empty: 'Pick sensors in the editor' };
+        const tiles = TRIP_FIELDS.filter(k => this.config[k]).map(k => {
+            const unit = k === 'consumption' ? this.state(this.config[k])?.attributes.unit_of_measurement : '';
+            return `<button data-action="more" data-arg="${esc(this.config[k])}"><span class="big num">${this.format(k)}</span><span class="muted" style="font-size:11px">${text[k]}${unit ? ` · ${esc(unit)}` : ''}</span></button>`;
+        }).join('');
+        return `${heading(this.config, text.title)}${tiles ? `<div class="tiles">${tiles}</div>` : `<div class="muted">${text.empty}</div>`}`;
+    }
+}
+
+const ACTION_ICONS = { button: 'mdi:gesture-tap-button', input_button: 'mdi:gesture-tap-button', lock: 'mdi:lock', script: 'mdi:play', scene: 'mdi:palette', switch: 'mdi:toggle-switch' };
+
+class ActionsCard extends SchiefersandCard {
+    static getStubConfig() { return { entities: [] }; }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'title', selector: { text: {} } },
+            { name: 'entities', selector: { entity: { multiple: true, domain: Object.keys(ACTION_ICONS) } } },
+            { name: 'instant', selector: { boolean: {} } },
+        ] };
+    }
+    getCardSize() { return 3; }
+    items() { return (this.config.entities || []).map(entry); }
+    watched() { return this.items().map(i => i.entity); }
+    extraSignature() { return this.armed || ''; }
+    disconnectedCallback() { clearTimeout(this.timer); this.armed = null; }
+    styles() {
+        return `.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+            .tiles button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px; padding: 8px; border-radius: 16px; background: var(--secondary-background-color); text-align: center; font-size: 13px; --mdc-icon-size: 24px; }
+            .tiles ha-icon { color: var(--primary-color); }
+            .tiles button.armed { outline: 2px solid var(--warning-color); }
+            .tiles button:disabled { color: var(--disabled-text-color); cursor: default; }
+            .tiles button:disabled ha-icon { color: var(--disabled-text-color); }
+            small { font-size: 11px; color: var(--secondary-text-color); }`;
+    }
+    // Gemeinsamen Gerätenamen am Anfang weglassen ("Auto Blinken" -> "Blinken")
+    names() {
+        const items = this.items();
+        const words = items.map(i => String(this.friendly(i.entity, i.name)).split(' '));
+        let shared = 0;
+        if (items.length > 1) while (words.every(w => w.length > shared + 1 && w[shared] === words[0][shared])) shared++;
+        return items.map((item, i) => item.name || words[i].slice(shared).join(' '));
+    }
+    render() {
+        const german = this.language.startsWith('de');
+        const names = this.names();
+        const tiles = this.items().map((item, i) => {
+            const entity = this.state(item.entity);
+            const domain = item.entity.split('.')[0];
+            const dead = !entity || entity.state === 'unavailable';
+            const note = dead ? (german ? 'nicht verfügbar' : 'unavailable') : this.armed === item.entity ? (german ? 'Nochmal tippen' : 'Tap again') : '';
+            return `<button class="${this.armed === item.entity ? 'armed' : ''}" data-action="${domain === 'lock' ? 'more' : 'press'}" data-arg="${esc(item.entity)}" ${dead ? 'disabled' : ''}>
+                <ha-icon icon="${esc(item.icon || entity?.attributes.icon || ACTION_ICONS[domain] || 'mdi:circle-outline')}"></ha-icon><span>${esc(names[i])}</span>${note ? `<small>${note}</small>` : ''}</button>`;
+        }).join('');
+        return `${heading(this.config, german ? 'Steuerung' : 'Controls')}${tiles ? `<div class="tiles">${tiles}</div>` : `<div class="muted">${german ? 'Tasten im Editor auswählen' : 'Pick buttons in the editor'}</div>`}`;
+    }
+    action(type, arg) {
+        if (type !== 'press') return super.action(type, arg);
+        clearTimeout(this.timer);
+        const run = this.config.instant === true || this.armed === arg;
+        this.armed = run ? null : arg;
+        if (!run) this.timer = setTimeout(() => { this.armed = null; this.update(); }, 4000);
+        if (run) {
+            const domain = arg.split('.')[0];
+            if (domain === 'switch') this._hass.callService('switch', 'toggle', { entity_id: arg });
+            else super.action('run', arg);
+        }
+        this.update();
+    }
+}
+
 const CARDS = [
     ['schiefersand-clock-card', ClockCard, 'Schiefersand Uhr', 'Große Uhr mit Datum und Begrüßung'],
     ['schiefersand-weather-card', WeatherCard, 'Schiefersand Wetter', 'Aktuelles Wetter mit Tagesvorhersage'],
@@ -1306,6 +1540,10 @@ const CARDS = [
     ['schiefersand-scene-card', SceneCard, 'Schiefersand Szenen', 'Szenen und Skripte als Kacheln'],
     ['schiefersand-room-card', RoomCard, 'Schiefersand Raum', 'Raum mit Temperatur, Fenstern und Licht'],
     ['schiefersand-vehicle-card', VehicleCard, 'Schiefersand Fahrzeug', 'Tank, Reichweite und Verriegelung'],
+    ['schiefersand-vehicle-status-card', VehicleStatusCard, 'Schiefersand Fahrzeugzustand', 'Türen, Fenster und Klappen in der Draufsicht'],
+    ['schiefersand-vehicle-service-card', VehicleServiceCard, 'Schiefersand Wartung', 'Ölservice, Inspektion, AdBlue und Kilometerstand'],
+    ['schiefersand-trip-card', TripCard, 'Schiefersand Fahrt', 'Strecke, Fahrzeit, Tempo und Verbrauch'],
+    ['schiefersand-actions-card', ActionsCard, 'Schiefersand Steuerung', 'Tasten, z. B. Blinken und Hupen'],
     ['schiefersand-status-card', StatusCard, 'Schiefersand Status', 'Liste für Haus, Sicherheit oder Homelab'],
     ['schiefersand-layout-card', LayoutCard, 'Schiefersand Layout', 'Seitenleiste, Kopfzeile und Spalten für eine Panel-Ansicht'],
     ['schiefersand-grid-card', GridCard, 'Schiefersand Raster', 'Karten nebeneinander'],
@@ -1325,6 +1563,12 @@ const LABELS = {
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
     graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (z. B. /local/auto.png)', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert',
+    all_doors: 'Alle Türen (Sammelsensor)', door_fl: 'Tür vorne links', door_fr: 'Tür vorne rechts', door_rl: 'Tür hinten links', door_rr: 'Tür hinten rechts',
+    all_windows: 'Alle Fenster (Sammelsensor)', window_fl: 'Fenster vorne links', window_fr: 'Fenster vorne rechts', window_rl: 'Fenster hinten links', window_rr: 'Fenster hinten rechts',
+    sunroof: 'Schiebedach', trunk: 'Kofferraum', hood: 'Motorhaube', light: 'Licht',
+    oil_distance: 'Ölservice (km)', oil_days: 'Ölservice (Tage)', inspection_distance: 'Inspektion (km)', inspection_days: 'Inspektion (Tage)', adblue: 'AdBlue-Reichweite', odometer: 'Kilometerstand',
+    oil_interval: 'Ölservice-Intervall (km, voller Balken)', inspection_interval: 'Inspektionsintervall (km, voller Balken)', adblue_full: 'AdBlue-Reichweite bei vollem Tank (km)', warn_distance: 'Warnen ab (km)', warn_days: 'Warnen ab (Tage)',
+    distance: 'Strecke', duration: 'Fahrzeit', speed: 'Durchschnittstempo', consumption: 'Durchschnittsverbrauch', instant: 'Sofort auslösen, ohne zweites Tippen',
 };
 for (const [, element] of CARDS) {
     const original = element.getConfigForm;
