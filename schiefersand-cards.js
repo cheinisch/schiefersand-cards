@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.1';
+const VERSION = '0.7.2';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -118,6 +118,52 @@ class SchiefersandCard extends HTMLElement {
             const service = ['button', 'input_button'].includes(domain) ? [domain, 'press'] : ['homeassistant', 'turn_on'];
             this._hass.callService(service[0], service[1], { entity_id: arg });
         }
+    }
+
+    // Aktion im Format von Home Assistant (tap_action, hold_action, ...)
+    perform(config, ids) {
+        const type = config?.action || 'none';
+        if (type === 'none') return;
+        if (config.confirmation && !window.confirm(config.confirmation.text || 'OK?')) return;
+        if (type === 'more-info') this.action('more', config.entity || ids[0]);
+        else if (type === 'toggle') this.action('toggle', config.entity || ids.join(','));
+        else if (type === 'navigate' && config.navigation_path) navigate(config.navigation_path);
+        else if (type === 'url' && config.url_path) window.open(config.url_path, '_blank', 'noopener');
+        else if (type === 'perform-action' || type === 'call-service') {
+            const [domain, service] = String(config.perform_action || config.service || '').split('.');
+            if (service) this._hass.callService(domain, service, config.data || config.service_data || {}, config.target);
+        }
+    }
+    // Ein Element kann tippen, doppelt tippen und lang drücken unterscheiden
+    gestures(element, { tap, hold, double, ignore }) {
+        const skip = event => ignore && event.composedPath().some(el => el.matches?.(ignore));
+        let timer, start;
+        const cancel = () => clearTimeout(timer);
+        element.style.userSelect = 'none';
+        element.style.webkitTouchCallout = 'none';
+        element.addEventListener('pointerdown', event => {
+            this._held = false;
+            if (skip(event) || event.button > 0 || !hold) return;
+            start = [event.clientX, event.clientY];
+            timer = setTimeout(() => { this._held = true; hold(); }, 500);
+        });
+        element.addEventListener('pointermove', event => {
+            if (start && Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 10) cancel();
+        });
+        for (const type of ['pointerup', 'pointercancel', 'pointerleave']) element.addEventListener(type, cancel);
+        element.addEventListener('contextmenu', event => { if (hold && !skip(event)) event.preventDefault(); });
+        element.addEventListener('click', event => {
+            if (skip(event)) return;
+            if (this._held) { this._held = false; return; }
+            if (!double) return tap();
+            // Nur mit Doppeltipp wird der einfache Tipp kurz zurückgehalten
+            if (this._tap && this._tap.key === element.dataset.key) {
+                clearTimeout(this._tap.timer);
+                this._tap = null;
+                return double();
+            }
+            this._tap = { key: element.dataset.key, timer: setTimeout(() => { this._tap = null; tap(); }, 250) };
+        });
     }
 
     missing(entity) {
@@ -303,6 +349,29 @@ class TemperatureCard extends SchiefersandCard {
 }
 
 // --- Licht-Kachel für eine oder mehrere Lampen ---
+const actionField = (name, fallback) => ({ name, selector: { ui_action: { actions: ['more-info', 'toggle', 'navigate', 'url', 'perform-action', 'none'], default_action: fallback } } });
+const SWATCHES = [['#D4A373', 'Warmgold', 'Warm gold'], ['#5B7C99', 'Nordblau', 'Nordic blue'], ['#6B9080', 'Salbei', 'Sage'], ['#9B89B3', 'Lavendel', 'Lavender'], ['#D97757', 'Koralle', 'Coral']];
+const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const CONTROL_STYLE = `ha-card { position: relative; justify-content: space-between; gap: 12px; cursor: pointer; }
+    ha-card.on { border-color: color-mix(in srgb, var(--schiefersand-sand, #D4A373) 60%, transparent); }
+    ha-card > :not(.fill) { position: relative; }
+    .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--tint); opacity: .2; pointer-events: none; transition: height .25s; }
+    .head { display: flex; align-items: center; gap: 10px; width: 100%; }
+    .head .name, .head .muted { display: block; }
+    .head .muted { font-size: 11px; }
+    .level { font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .control { display: flex; flex-wrap: wrap; gap: 6px; cursor: default; }
+    .white { padding: 5px 10px; border-radius: 9px; background: var(--secondary-background-color); font-size: 11px; font-weight: 500; }
+    .white.active { background: var(--primary-text-color); color: var(--card-background-color, #fff); }
+    .swatch { width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
+    .swatch.active { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
+    .slider { display: block; }
+    .slider .muted { display: flex; justify-content: space-between; font-size: 10px; }
+    input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+    input::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: var(--divider-color); }
+    input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--primary-text-color); }
+    input::-moz-range-track { height: 4px; border-radius: 99px; background: var(--divider-color); }
+    input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--primary-text-color); }`;
 class LightCard extends SchiefersandCard {
     static getStubConfig(hass) { return { entities: Object.keys(hass.states).filter(id => id.startsWith('light.')).slice(0, 1) }; }
     static getConfigForm() {
@@ -310,29 +379,104 @@ class LightCard extends SchiefersandCard {
             { name: 'entities', required: true, selector: { entity: { multiple: true, domain: ['light', 'switch', 'input_boolean'] } } },
             { name: 'name', selector: { text: {} } },
             { name: 'icon', selector: { icon: {} } },
+            { name: 'controls', selector: { boolean: {} } },
+            actionField('hold_action', 'more-info'),
+            actionField('double_tap_action', 'none'),
         ] };
     }
     validate(config) { if (!config.entity && !config.entities?.length) throw new Error('entity oder entities fehlt'); }
     get ids() { return this.config.entities || [this.config.entity]; }
     watched() { return this.ids; }
-    getCardSize() { return 2; }
+    getCardSize() { return this.config.controls ? 3 : 2; }
     styles() {
+        if (this.config.controls) return CONTROL_STYLE;
         return `ha-card { padding: 0; }
             ha-card.on { border-color: var(--schiefersand-sand, #D4A373); background: color-mix(in srgb, var(--schiefersand-sand, #D4A373) 18%, var(--ha-card-background, var(--card-background-color))); }
             button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; min-height: 96px; padding: 12px 8px; text-align: center; }`;
     }
     draw() {
+        // Während am Regler gezogen wird, nicht neu zeichnen
+        if (this._dragging) { this._signature = null; return; }
         super.draw();
-        this.shadowRoot.querySelector('ha-card').classList.toggle('on', this.ids.some(id => this.state(id)?.state === 'on'));
+        const card = this.shadowRoot.querySelector('ha-card');
+        card.classList.toggle('on', this.ids.some(id => this.state(id)?.state === 'on'));
+        const found = this.ids.filter(id => this.state(id));
+        const hold = this.config.hold_action || { action: 'more-info' }, double = this.config.double_tap_action;
+        if (found.length) this.gestures(card, {
+            tap: () => this.action('toggle', found.join(',')),
+            hold: hold.action !== 'none' ? () => this.perform(hold, found) : null,
+            double: double && double.action !== 'none' ? () => this.perform(double, found) : null,
+            ignore: 'input, .control',
+        });
+        if (this.config.controls) this.bindControls(card);
+    }
+    bindControls(card) {
+        const slider = card.querySelector('input');
+        if (!slider) return;
+        const release = () => { if (this._dragging) { this._dragging = false; this._signature = null; this.update(); } };
+        slider.addEventListener('input', () => {
+            this._dragging = true;
+            card.querySelector('.level').textContent = `${slider.value} %`;
+            card.querySelector('.fill').style.height = `${slider.value}%`;
+        });
+        slider.addEventListener('change', () => { this.turnOn(this.supporting('brightness'), { brightness_pct: Number(slider.value) }); release(); });
+        for (const type of ['pointercancel', 'blur']) slider.addEventListener(type, release);
+    }
+    // Welche der Lampen können das?
+    supporting(kind) {
+        const colors = ['hs', 'rgb', 'xy', 'rgbw', 'rgbww'];
+        return this.ids.filter(id => {
+            const modes = id.startsWith('light.') ? this.state(id)?.attributes.supported_color_modes || [] : [];
+            if (kind === 'brightness') return modes.some(m => m !== 'onoff');
+            if (kind === 'color_temp') return modes.includes('color_temp');
+            return modes.some(m => colors.includes(m));
+        });
+    }
+    turnOn(ids, data) {
+        if (ids.length) this._hass.callService('light', 'turn_on', { entity_id: ids, ...data });
+    }
+    action(type, arg) {
+        if (type === 'kelvin') return this.turnOn(this.supporting('color_temp'), { color_temp_kelvin: Number(arg) });
+        if (type === 'rgb') return this.turnOn(this.supporting('rgb'), { rgb_color: rgbOf(arg) });
+        super.action(type, arg);
+    }
+    renderControls(found, lit) {
+        const attributes = (lit.length ? lit : found).map(id => this.state(id).attributes);
+        const first = attributes[0];
+        const levels = lit.map(id => this.state(id).attributes.brightness).filter(Boolean);
+        const level = levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length / 2.55) : lit.length ? 100 : 0;
+        const dimmable = this.supporting('brightness').length > 0;
+        const white = this.supporting('color_temp'), colored = this.supporting('rgb');
+        const kelvin = first.color_temp_kelvin;
+        const cold = kelvin >= 3500;
+        const inColor = colored.length && first.rgb_color && first.color_mode !== 'color_temp';
+        const tint = inColor ? `rgb(${first.rgb_color.join(',')})` : cold ? '#8FAEC7' : 'var(--schiefersand-sand, #D4A373)';
+        const german = this.language.startsWith('de');
+        const sub = !lit.length ? '' : inColor ? (german ? 'Farbe' : 'Color') : kelvin ? `${kelvin} K` : '';
+        const whites = white.length ? `<div class="control">${[[2700, german ? 'Warmweiß' : 'Warm white'], [4000, german ? 'Kaltweiß' : 'Cool white']].map(([value, label]) =>
+            `<button class="white ${lit.length && !inColor && kelvin && cold === (value >= 3500) ? 'active' : ''}" data-action="kelvin" data-arg="${value}">${label}</button>`).join('')}</div>` : '';
+        const near = hex => inColor && rgbOf(hex).every((v, i) => Math.abs(v - first.rgb_color[i]) < 16);
+        const swatches = colored.length ? `<div class="control">${SWATCHES.map(([hex, de, en]) =>
+            `<button class="swatch ${near(hex) ? 'active' : ''}" style="background:${hex}" data-action="rgb" data-arg="${hex}" aria-label="${german ? de : en}" title="${german ? de : en}"></button>`).join('')}</div>` : '';
+        return `<div class="fill" style="height:${level}%;--tint:${tint}"></div>
+            <button class="head" aria-pressed="${lit.length > 0}">
+                <span class="badge" ${lit.length ? `style="background:${tint};color:#1C2024"` : ''}><ha-icon icon="${esc(this.config.icon || icon(lit.length ? 'lightbulb' : 'lightbulb-off'))}"></ha-icon></span>
+                <span class="grow"><span class="name">${esc(this.friendly(found[0], this.config.name))}</span><span class="muted">${sub || '&nbsp;'}</span></span>
+                <span class="level num">${lit.length ? (dimmable ? `${level} %` : this.t.on) : this.t.off}</span>
+            </button>
+            ${swatches}${whites}
+            ${dimmable ? `<div class="control slider"><span class="muted"><span>${german ? 'Dunkel' : 'Dim'}</span><span>${german ? 'Hell' : 'Bright'}</span></span>
+                <input type="range" min="1" max="100" value="${level || 50}" aria-label="${german ? 'Helligkeit' : 'Brightness'}"></div>` : ''}`;
     }
     render() {
         const found = this.ids.filter(id => this.state(id));
         if (!found.length) return this.missing(this.ids.join(', '));
+        if (this.config.controls) return this.renderControls(found, found.filter(id => this.state(id).state === 'on'));
         const lit = found.filter(id => this.state(id).state === 'on');
         const levels = lit.map(id => this.state(id).attributes.brightness).filter(Boolean);
         const level = levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length / 2.55) + ' %' : this.t.on;
         return `
-            <button data-action="toggle" data-arg="${esc(found.join(','))}" aria-pressed="${lit.length > 0}">
+            <button aria-pressed="${lit.length > 0}">
                 <div class="badge ${lit.length ? 'on' : ''}"><ha-icon icon="${esc(this.config.icon || icon(lit.length ? 'lightbulb' : 'lightbulb-off'))}"></ha-icon></div>
                 <div class="name">${esc(this.friendly(found[0], this.config.name))}</div>
                 <div class="muted num">${lit.length ? level : this.t.off}</div>
@@ -392,11 +536,25 @@ class SceneCard extends SchiefersandCard {
             button ha-icon { color: var(--primary-color); }
             ${this.config.large ? 'ha-card { min-height: 300px; padding: 12px; } .grid { flex: 1; grid-auto-rows: 1fr; gap: 8px; } button { justify-content: center; border-radius: 16px; } button ha-icon { --mdc-icon-size: 28px; }' : ''}`;
     }
+    draw() {
+        super.draw();
+        const items = this.config.entities.map(entry);
+        this.shadowRoot.querySelectorAll('[data-scene]').forEach((button, i) => {
+            const item = items[i];
+            const hold = item.hold_action || this.config.hold_action || { action: 'more-info' };
+            const double = item.double_tap_action || this.config.double_tap_action;
+            this.gestures(button, {
+                tap: () => this.action('run', item.entity),
+                hold: hold.action !== 'none' ? () => this.perform(hold, [item.entity]) : null,
+                double: double && double.action !== 'none' ? () => this.perform(double, [item.entity]) : null,
+            });
+        });
+    }
     render() {
         return `
             ${this.config.title ? `<div class="title">${esc(this.config.title)}</div>` : ''}
             <div class="grid">${this.config.entities.map(entry).map(item => `
-                <button data-action="run" data-arg="${esc(item.entity)}">
+                <button data-scene data-key="${esc(item.entity)}">
                     <ha-icon icon="${esc(item.icon || this.state(item.entity)?.attributes.icon || icon('sparkles'))}" ${item.color ? `style="color:${esc(item.color)}"` : ''}></ha-icon>
                     <span>${esc(this.friendly(item.entity, item.name))}</span>
                 </button>`).join('')}
@@ -1609,7 +1767,7 @@ const LABELS = {
     large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
-    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert',
+    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert', controls: 'Regler für Helligkeit und Farbe', hold_action: 'Langes Drücken', double_tap_action: 'Doppelt tippen',
     all_doors: 'Alle Türen (Sammelsensor)', door_fl: 'Tür vorne links', door_fr: 'Tür vorne rechts', door_rl: 'Tür hinten links', door_rr: 'Tür hinten rechts',
     all_windows: 'Alle Fenster (Sammelsensor)', window_fl: 'Fenster vorne links', window_fr: 'Fenster vorne rechts', window_rl: 'Fenster hinten links', window_rr: 'Fenster hinten rechts',
     sunroof: 'Schiebedach', trunk: 'Kofferraum', hood: 'Motorhaube', light: 'Licht',

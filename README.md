@@ -58,6 +58,10 @@ entities:           # one or more, switched together
   - light.balcony_floor
 ```
 
+Since 0.7.2 `controls: true` turns the tile into a light control with a brightness slider, warm and
+cool white for lights with color temperature, color dots for RGB lights and a fill that follows the
+brightness. Only what the light supports is shown; tapping the tile switches it.
+
 ### Gauge
 
 ```yaml
@@ -152,6 +156,26 @@ entities:
   - entity: sensor.backup_status
     name: Backup
     warn: ["failed"]             # optional: states that are highlighted in orange
+```
+
+## Long press and double tap
+
+Since 0.7.2 light and scene buttons know a long press and a double tap. They take actions in the
+usual Home Assistant format; a long press opens the details by default, `action: none` turns that off.
+The light card has both fields in the visual editor, scenes take them per entry or for the whole card.
+A single tap is only delayed briefly when a double tap action is set.
+
+```yaml
+type: custom:schiefersand-light-card
+entities: [light.living_room]
+hold_action:
+  action: navigate
+  navigation_path: /lovelace/living-room
+double_tap_action:
+  action: perform-action
+  perform_action: light.turn_on
+  target: { entity_id: light.living_room }
+  data: { brightness_pct: 100 }
 ```
 
 ## Building whole pages
