@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -501,8 +501,9 @@ const PICTURE_STYLE = `.picture { display: block; width: 100%; object-fit: conta
 
 // Eigenes Bild (URL, image.- oder camera.-Entität) hat Vorrang vor der Silhouette
 function vehiclePicture(card, vehicle, style) {
-    let source = vehicle.image;
-    if (source && /^(image|camera|person)\./.test(source)) source = card.state(source)?.attributes.entity_picture;
+    const id = imageId(vehicle);
+    const own = id && !asEntity(id) ? pictureUrl(card, id) : null;
+    const source = own || card.state(pictureEntity(vehicle))?.attributes.entity_picture;
     if (source) return `<img class="picture" style="${style}" src="${esc(source)}" alt="">`;
     const body = BODIES[vehicle.graphic];
     if (!body) return '';
@@ -511,7 +512,36 @@ function vehiclePicture(card, vehicle, style) {
     return `<svg class="picture" style="${color}${style}" viewBox="0 0 240 90" aria-hidden="true">
         <path class="body" d="${body[0]}"/><path class="glass" d="${body[1]}"/>${wheel(55)}${wheel(185)}</svg>`;
 }
-const pictureEntity = v => /^(image|camera|person)\./.test(v.image || '') ? v.image : null;
+const PICTURE_ENTITY = /^(image|camera|person)\./;
+// "media-source://image/image.auto" steht für die Entität image.auto
+const asEntity = id => { const plain = id.replace(/^media-source:\/\/(image|camera)\//, ''); return PICTURE_ENTITY.test(plain) ? plain : null; };
+const pictureEntity = v => asEntity(imageId(v)) || v.image_entity || null;
+const hasPicture = v => Boolean(imageId(v) || v.image_entity);
+const GRAPHIC_SELECTOR = { select: { mode: 'dropdown', options: [
+    { value: 'none', label: '–' }, { value: 'kompakt', label: 'Kompakt' }, { value: 'suv', label: 'SUV' },
+    { value: 'kombi', label: 'Kombi' }, { value: 'limousine', label: 'Limousine' }, { value: 'transporter', label: 'Transporter' }] } };
+// Die Medienauswahl liefert { media_content_id }, in YAML reicht ein Pfad oder eine Entität
+const imageId = v => (typeof v.image === 'object' && v.image ? v.image.media_content_id : v.image) || '';
+function pictureUrl(card, id) {
+    if (!id.startsWith('media-source://')) return id;
+    // Hochgeladene Bilder direkt in Originalgröße, mit Seitenverhältnis und Transparenz
+    const upload = id.match(/^media-source:\/\/image_upload\/(.+)$/);
+    if (upload) return `/api/image/serve/${upload[1]}/original`;
+    card._media = card._media || {};
+    if (card._media[id] === undefined) {
+        card._media[id] = null;
+        card._hass.callWS({ type: 'media_source/resolve_media', media_content_id: id })
+            .then(result => { card._media[id] = result.url; card._signature = null; card.update(); })
+            .catch(() => {});
+    }
+    return card._media[id];
+}
+const PICTURE_FIELDS = [
+    { name: 'graphic', selector: GRAPHIC_SELECTOR },
+    { name: 'color', selector: { text: {} } },
+    { name: 'image', selector: { media: { accept: ['image/*'], clearable: true, image_upload: true, hide_content_type: true } } },
+    { name: 'image_entity', selector: { entity: { domain: ['image', 'camera'] } } },
+];
 
 class VehicleCard extends SchiefersandCard {
     static getStubConfig() { return { name: 'Auto' }; }
@@ -522,11 +552,7 @@ class VehicleCard extends SchiefersandCard {
             { name: 'range', selector: { entity: { domain: ['sensor', 'input_number'] } } },
             { name: 'lock', selector: { entity: { domain: ['lock', 'binary_sensor'] } } },
             { name: 'location', selector: { entity: { domain: ['device_tracker', 'sensor'] } } },
-            { name: 'graphic', selector: { select: { mode: 'dropdown', options: [
-                { value: 'none', label: '–' }, { value: 'kompakt', label: 'Kompakt' }, { value: 'suv', label: 'SUV' },
-                { value: 'kombi', label: 'Kombi' }, { value: 'limousine', label: 'Limousine' }, { value: 'transporter', label: 'Transporter' }] } } },
-            { name: 'color', selector: { text: {} } },
-            { name: 'image', selector: { text: {} } },
+            ...PICTURE_FIELDS,
         ] };
     }
     validate(config) { if (!config.name) throw new Error('name fehlt'); }
@@ -930,8 +956,24 @@ class LightsCard extends SchiefersandCard {
 
 // --- Fahrzeuge kompakt ---
 class VehiclesCard extends SchiefersandCard {
-    static getStubConfig() { return { vehicles: [] }; }
-    validate(config) { if (!config.vehicles?.length) throw new Error('vehicles fehlt'); }
+    static getStubConfig() { return { vehicles: [{ name: 'Auto', graphic: 'kompakt' }] }; }
+    static getConfigForm() {
+        const german = (document.querySelector('home-assistant')?.hass?.language || 'de').startsWith('de');
+        const field = (name, selector, required) => ({ label: german ? LABELS[name] : name.replace(/_/g, ' '), selector, required });
+        const fields = {
+            name: field('name', { text: {} }, true),
+            fuel: field('fuel', { entity: { domain: ['sensor', 'input_number'] } }),
+            range: field('range', { entity: { domain: ['sensor', 'input_number'] } }),
+            lock: field('lock', { entity: { domain: ['lock', 'binary_sensor'] } }),
+        };
+        for (const f of PICTURE_FIELDS) fields[f.name] = field(f.name, f.selector);
+        return { schema: [
+            { name: 'title', selector: { text: {} } },
+            { name: 'navigation_path', selector: { navigation: {} } },
+            { name: 'vehicles', selector: { object: { multiple: true, label_field: 'name', fields } } },
+        ] };
+    }
+    validate(config) { if (!Array.isArray(config.vehicles)) throw new Error('vehicles fehlt'); }
     watched() { return this.config.vehicles.flatMap(v => [v.fuel, v.range, v.lock, pictureEntity(v)]).filter(Boolean); }
     getCardSize() { return 3; }
     styles() {
@@ -953,9 +995,14 @@ class VehiclesCard extends SchiefersandCard {
                 const range = this.state(v.range), lock = this.state(v.lock);
                 const level = Math.max(0, Math.min(100, Number(this.state(v.fuel)?.state) || 0));
                 const locked = lock && (v.lock.startsWith('lock.') ? lock.state === 'locked' : lock.state === 'off');
+                // Ein einzelnes Fahrzeug bekommt sein Bild groß, mehrere als Vorschau daneben
+                const single = this.config.vehicles.length === 1;
+                const picture = vehiclePicture(this, { ...v, color: v.color || (i % 2 ? '#6B9080' : 'var(--primary-color)') },
+                    single ? 'height:96px' : `width:${hasPicture(v) ? '96px;height:52px' : '72px;height:34px'};flex:none`);
                 return `
+                ${single ? picture : ''}
                 <div class="row">
-                    ${vehiclePicture(this, { ...v, color: v.color || (i % 2 ? '#6B9080' : 'var(--primary-color)') }, 'width:72px;height:34px;flex:none')}
+                    ${single ? '' : picture}
                     <div class="grow">
                         <div class="row" style="justify-content:space-between">
                             <span class="name">${esc(v.name)}</span>
@@ -1562,7 +1609,7 @@ const LABELS = {
     large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
-    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (z. B. /local/auto.png)', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert',
+    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert',
     all_doors: 'Alle Türen (Sammelsensor)', door_fl: 'Tür vorne links', door_fr: 'Tür vorne rechts', door_rl: 'Tür hinten links', door_rr: 'Tür hinten rechts',
     all_windows: 'Alle Fenster (Sammelsensor)', window_fl: 'Fenster vorne links', window_fr: 'Fenster vorne rechts', window_rl: 'Fenster hinten links', window_rr: 'Fenster hinten rechts',
     sunroof: 'Schiebedach', trunk: 'Kofferraum', hood: 'Motorhaube', light: 'Licht',

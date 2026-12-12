@@ -118,6 +118,11 @@ Your own images go into `config/www/` and are available under `/local/`, ideally
 transparent background. An `image.` or `camera.` entity works too. The same three options apply to
 each entry under `vehicles` in the `schiefersand-vehicles-card`.
 
+Since 0.7.1 both vehicle cards can be configured in the visual editor, including the upload of your own
+picture (`image`) or the choice of an `image.` entity provided by your vehicle integration
+(`image_entity`). An uploaded picture wins over the entity, the entity wins over the silhouette. With a
+single vehicle the compact card shows the picture large.
+
 ### Vehicle details
 
 Since 0.7.0 there are four cards for a dedicated vehicle page. All sensors can be picked in the
@@ -179,7 +184,7 @@ comes from [Schiefersand Sidebar](https://github.com/cheinisch/schiefersand-side
 The layout and grid cards show their cards as a list: edit, move, remove and add new ones.
 This way a whole page can be adjusted without YAML.
 
-Clock, weather, temperature, light, gauge, room, vehicle, vehicle details, greeting, lights and energy
+Clock, weather, temperature, light, gauge, room, vehicle, compact vehicles, vehicle details, greeting, lights and energy
 come with a form. The remaining cards are configured in YAML in the same dialog.
 
 ## License
