@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.2';
+const VERSION = '0.7.3';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -1289,7 +1289,7 @@ class AgendaCard extends SchiefersandCard {
 
 // --- Haus: Alarm, Türen, Luftqualität ---
 class HouseCard extends SchiefersandCard {
-    static getStubConfig() { return { rows: [] }; }
+    static getStubConfig(hass) { return { rows: [{ name: 'Haustür', entities: Object.keys(hass.states).filter(id => id.startsWith('binary_sensor.')).slice(0, 1) }] }; }
     validate(config) { if (!config.rows?.length) throw new Error('rows fehlt'); }
     watched() { return [this.config.alarm, ...this.config.rows.flatMap(r => r.entities || [r.entity])].filter(Boolean); }
     getCardSize() { return 3; }
@@ -1785,6 +1785,116 @@ for (const [, element] of CARDS) {
             return german ? LABELS[field.name] || field.name : field.name.replace(/_/g, ' ');
         },
     });
+}
+
+// --- Grafischer Editor für Karten mit Listen ---
+// getConfigForm reicht die Konfiguration unverändert durch. Damit auch Kurzformen wie
+// "- scene.abend" im Formular bearbeitbar sind, wandelt dieser Editor sie vorher um.
+async function loadForm() {
+    if (customElements.get('ha-form')) return;
+    const helpers = await window.loadCardHelpers();
+    helpers.createCardElement({ type: 'tile', entity: 'sun.sun' });
+    await customElements.whenDefined('hui-tile-card');
+    await customElements.get('hui-tile-card').getConfigElement();
+    await customElements.whenDefined('ha-form');
+}
+
+const isEmpty = value => value === '' || value === undefined || value === null || (Array.isArray(value) && !value.length);
+const prune = item => Object.fromEntries(Object.entries(item).filter(([, value]) => !isEmpty(value)));
+
+class FormEditor extends HTMLElement {
+    setConfig(config) {
+        const data = { ...config };
+        for (const key of this.spec.lists) if (data[key]) data[key] = data[key].map(entry);
+        this._data = data;
+        if (this._form) this._form.data = data;
+        else this.render();
+    }
+    set hass(hass) {
+        this._hass = hass;
+        if (this._form) this._form.hass = hass;
+        else this.render();
+    }
+    async render() {
+        if (this._loading || !this._hass || !this._data) return;
+        this._loading = true;
+        await loadForm();
+        const german = (this._hass.language || 'de').startsWith('de');
+        const label = field => (german ? this.spec.labels?.[field.name] || LABELS[field.name] || field.name : field.name.replace(/_/g, ' '));
+        // Felder in den Listen beschriften sich nicht über computeLabel
+        const named = field => (field.selector.object
+            ? { ...field, selector: { object: { ...field.selector.object, fields: Object.fromEntries(Object.entries(field.selector.object.fields).map(([name, f]) => [name, { ...f, label: label({ name }) }])) } } }
+            : field);
+        const form = document.createElement('ha-form');
+        form.schema = this.spec.schema.map(named);
+        form.computeLabel = label;
+        form.hass = this._hass;
+        form.data = this._data;
+        form.addEventListener('value-changed', event => {
+            event.stopPropagation();
+            const config = prune(event.detail.value);
+            for (const key of this.spec.lists) config[key] = (config[key] || []).map(prune);
+            this._data = config;
+            form.data = config;
+            this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+        });
+        this._form = form;
+        this.appendChild(form);
+    }
+}
+
+const list = (name, label_field, description_field, fields) =>
+    ({ name, selector: { object: { multiple: true, label_field, description_field, fields } } });
+const text = () => ({ selector: { text: {} } });
+const symbol = () => ({ selector: { icon: {} } });
+const pick = (domain, multiple) => ({ selector: { entity: { ...(domain ? { domain } : {}), ...(multiple ? { multiple } : {}) } } });
+const action = fallback => ({ selector: actionField('', fallback).selector });
+const amount = (name, min, max) => ({ name, selector: { number: { min, max, mode: 'box' } } });
+const TITLE = { name: 'title', selector: { text: {} } };
+
+const EDITORS = {
+    'schiefersand-scene-card': {
+        lists: ['entities'],
+        schema: [TITLE, { name: 'large', selector: { boolean: {} } },
+            list('entities', 'entity', 'name', {
+                entity: { ...pick(['scene', 'script', 'automation', 'button', 'input_button']), required: true },
+                name: text(), icon: symbol(), color: text(), hold_action: action('more-info'), double_tap_action: action('none'),
+            })],
+    },
+    'schiefersand-status-card': {
+        lists: ['entities'],
+        schema: [TITLE, amount('columns', 1, 4),
+            list('entities', 'entity', 'name', { entity: { ...pick(), required: true }, name: text(), warn: text() })],
+        labels: { columns: 'Spalten', warn: 'Warnen bei Zustand (leer = automatisch)' },
+    },
+    'schiefersand-agenda-card': {
+        lists: ['entities'],
+        schema: [TITLE, amount('days', 1, 60), amount('max', 1, 20),
+            list('entities', 'entity', 'color', { entity: { ...pick('calendar'), required: true }, color: text() })],
+        labels: { entities: 'Kalender', max: 'Anzahl Termine' },
+    },
+    'schiefersand-house-card': {
+        lists: ['rows'],
+        schema: [TITLE, { name: 'alarm', selector: { entity: { domain: 'alarm_control_panel' } } },
+            list('rows', 'name', 'entity', {
+                name: { ...text(), required: true }, icon: symbol(), entity: pick(), entities: pick(undefined, true),
+            })],
+        labels: { alarm: 'Alarmanlage', rows: 'Zeilen', entity: 'Ein Messwert', entities: 'Oder mehrere Türen/Fenster' },
+    },
+    'schiefersand-sidebar-card': {
+        lists: ['items', 'rooms', 'persons'],
+        schema: [
+            list('items', 'name', 'path', { name: { ...text(), required: true }, icon: symbol(), path: { selector: { navigation: {} } } }),
+            list('rooms', 'name', 'path', { name: { ...text(), required: true }, path: { selector: { navigation: {} } }, temperature: pick(['sensor', 'input_number']), lights: pick('light', true) }),
+            list('persons', 'entity', 'name', { entity: { ...pick('person'), required: true }, name: text(), color: text() }),
+        ],
+        labels: { items: 'Seiten', rooms: 'Räume', persons: 'Personen', path: 'Seite' },
+    },
+};
+for (const [type, spec] of Object.entries(EDITORS)) {
+    const tag = type.replace(/-card$/, '-editor');
+    if (!customElements.get(tag)) customElements.define(tag, class extends FormEditor { get spec() { return spec; } });
+    CARDS.find(card => card[0] === type)[1].getConfigElement = () => document.createElement(tag);
 }
 
 window.customCards = window.customCards || [];

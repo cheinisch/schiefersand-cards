@@ -158,6 +158,8 @@ entities:
     warn: ["failed"]             # optional: states that are highlighted in orange
 ```
 
+Since 0.7.3 every card has a visual editor, including scene, status, agenda, house and sidebar card.
+
 ## Long press and double tap
 
 Since 0.7.2 light and scene buttons know a long press and a double tap. They take actions in the
