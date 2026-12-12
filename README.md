@@ -160,6 +160,8 @@ entities:
 
 Since 0.7.3 every card has a visual editor, including scene, status, agenda, house and sidebar card.
 
+Since 0.7.4 the grid card accepts `template` (CSS grid columns such as `226px 344px minmax(0,1fr)`) for wide screens; below `min_template` pixels (default 1800) the cards wrap.
+
 ## Long press and double tap
 
 Since 0.7.2 light and scene buttons know a long press and a double tap. They take actions in the
@@ -188,7 +190,8 @@ Since 0.2.0 you can build a complete dashboard with a sidebar. An example is in
 | Card | Purpose | Main options |
 |---|---|---|
 | `schiefersand-layout-card` | Sidebar, header, main and side column | `sidebar`, `header`, `main`, `aside` |
-| `schiefersand-grid-card` | Cards side by side | `columns`, `min_width`, `cards` |
+| `schiefersand-grid-card` | Cards side by side | `columns`, `min_width`, `gap`, `template`, `min_template`, `cards` |
+| `schiefersand-room-lights-card` | One row per light with switch and slider, grouped by room | `rooms` (`name`, `temperature`, `lights`, `path`), `names` |
 | `schiefersand-sidebar-card` | Clock, navigation, rooms, family | `items`, `rooms`, `persons` |
 | `schiefersand-greeting-card` | Greeting or page title | `title`, `weather`, `openings` |
 | `schiefersand-lights-card` | "3 of 8 lights on" with a switch | `entities` |

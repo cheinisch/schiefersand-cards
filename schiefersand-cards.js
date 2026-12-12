@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.3';
+const VERSION = '0.7.4';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -827,9 +827,16 @@ class GridCard extends ContainerCard {
     static getConfigElement() { return document.createElement('schiefersand-grid-editor'); }
     async build() {
         const columns = Number(this.config.columns) || 2, min = Number(this.config.min_width) || 180, gap = 10;
+        // template: feste Spalten wie in CSS, z. B. "226px 344px minmax(0,1fr)"; unter min_template wird umgebrochen
+        const template = String(this.config.template || '').replace(/[;{}<>]/g, '');
+        const space = Number(this.config.gap) || gap;
         this.shadowRoot.innerHTML = `<style>:host { display: block; }
-            .grid { display: grid; gap: ${gap}px; grid-template-columns: repeat(auto-fill, minmax(max(${min}px, calc((100% - ${(columns - 1) * gap}px) / ${columns})), 1fr)); }
-            .grid > div { min-width: 0; }</style><div class="grid"></div>`;
+            .grid { display: grid; gap: ${space}px; grid-template-columns: repeat(auto-fill, minmax(max(${min}px, calc((100% - ${(columns - 1) * space}px) / ${columns})), 1fr)); }
+            .grid > div { min-width: 0; }
+            /* Panel-Ansichten nehmen Karten Ecken, Rand und Schatten: hier zurückholen */
+            ${template ? `.grid { padding: 16px; box-sizing: border-box; align-items: start; --ha-card-border-radius: var(--restore-card-border-radius); --ha-card-border-width: var(--restore-card-border-width); --ha-card-box-shadow: var(--restore-card-box-shadow); }
+            @media (min-width: ${Number(this.config.min_template) || 1800}px) { .grid { grid-template-columns: ${template}; } }` : ''}
+            </style><div class="grid"></div>`;
         this._children = [];
         const grid = this.shadowRoot.querySelector('.grid');
         const slots = (this.config.cards || []).map(() => grid.appendChild(document.createElement('div')));
@@ -1335,6 +1342,77 @@ class HouseCard extends SchiefersandCard {
     }
 }
 
+// --- Lichter nach Räumen: eine schmale Zeile je Lampe ---
+class RoomLightsCard extends SchiefersandCard {
+    static getStubConfig(hass) { return { rooms: [{ name: 'Wohnzimmer', lights: Object.keys(hass.states).filter(id => id.startsWith('light.')).slice(0, 3) }] }; }
+    validate(config) { if (!config.rooms?.length) throw new Error('rooms fehlt'); }
+    get lights() { return this.config.rooms.flatMap(r => r.lights || []).map(entry); }
+    watched() { return [...this.lights.map(l => l.entity), ...this.config.rooms.map(r => r.temperature).filter(Boolean)]; }
+    getCardSize() { return 2 + Math.ceil((this.lights.length + this.config.rooms.length) / 2); }
+    styles() {
+        return `ha-card { justify-content: flex-start; gap: 6px; }
+            .head { display: flex; justify-content: space-between; }
+            .room { border-top: 1px solid var(--divider-color); padding-top: 6px; }
+            .room:first-of-type { border-top: 0; padding-top: 0; }
+            .room h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0; font-size: 13px; font-weight: 600; }
+            .room h3 button { font-weight: 600; }
+            .temp { font-size: 17px; font-weight: 300; }
+            .light { display: flex; align-items: center; gap: 12px; height: 32px; }
+            .switch { width: 26px; height: 26px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: var(--secondary-background-color); --mdc-icon-size: 15px; }
+            .on .switch { background: var(--schiefersand-sand, #D4A373); color: #1C2024; }
+            .light .label { flex: 0 1 42%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; text-align: left; }
+            input { flex: 1; min-width: 0; accent-color: var(--primary-color); }
+            input:disabled, .light:not(.on) input { opacity: .35; }
+            .level { width: 40px; text-align: right; font-size: 12px; color: var(--secondary-text-color); }`;
+    }
+    draw() {
+        if (this._dragging) { this._signature = null; return; }
+        super.draw();
+        const release = () => { if (this._dragging) { this._dragging = false; this._signature = null; this.update(); } };
+        this.shadowRoot.querySelectorAll('input').forEach(slider => {
+            slider.addEventListener('input', () => {
+                this._dragging = true;
+                slider.parentElement.querySelector('.level').textContent = `${slider.value} %`;
+            });
+            slider.addEventListener('change', () => {
+                this._hass.callService('light', 'turn_on', { entity_id: slider.dataset.light, brightness_pct: Number(slider.value) });
+                release();
+            });
+            for (const type of ['pointercancel', 'blur']) slider.addEventListener(type, release);
+        });
+    }
+    light(item) {
+        const state = this.state(item.entity);
+        const on = state?.state === 'on';
+        const name = this.friendly(item.entity, item.name || this.config.names?.[item.entity]);
+        const dimmable = item.entity.startsWith('light.') && (state?.attributes.supported_color_modes || []).some(m => m !== 'onoff');
+        const level = on && state.attributes.brightness ? Math.round(state.attributes.brightness / 2.55) : 0;
+        const text = !state ? '–' : !on ? this.t.off : dimmable ? `${level} %` : this.t.on;
+        return `
+            <div class="light ${on ? 'on' : ''}">
+                <button class="switch" data-action="toggle" data-arg="${esc(item.entity)}" aria-pressed="${on}" aria-label="${esc(name)}">
+                    <ha-icon icon="${esc(item.icon || icon(on ? 'lightbulb' : 'lightbulb-off'))}"></ha-icon></button>
+                <button class="label" data-action="more" data-arg="${esc(item.entity)}">${esc(name)}</button>
+                <input type="range" min="1" max="100" value="${level || 50}" data-light="${esc(item.entity)}" aria-label="${esc(name)}" ${dimmable ? '' : 'disabled'}>
+                <span class="level num">${esc(text)}</span>
+            </div>`;
+    }
+    render() {
+        const lights = this.lights;
+        const lit = lights.filter(l => this.state(l.entity)?.state === 'on').length;
+        const german = this.language.startsWith('de');
+        return `
+            <div class="head"><span class="title">${esc(this.config.title || (german ? 'Licht & Räume' : 'Lights & rooms'))}</span>
+                <span class="muted" style="font-size:12px">${german ? `${lit} von ${lights.length} an` : `${lit} of ${lights.length} on`}</span></div>
+            ${this.config.rooms.map(room => `
+                <div class="room">
+                    <h3>${room.path ? `<button data-action="navigate" data-arg="${esc(room.path)}">${esc(room.name)}</button>` : `<span>${esc(room.name)}</span>`}
+                        <span class="temp num">${room.temperature && this.state(room.temperature) ? this.number(this.state(room.temperature).state) + '°' : ''}</span></h3>
+                    ${(room.lights || []).map(entry).map(item => this.light(item)).join('')}
+                </div>`).join('')}`;
+    }
+}
+
 // --- Grafischer Editor für die Behälterkarten ---
 const AREAS = {
     layout: [['header', 'Kopfzeile', false], ['sidebar', 'Seitenleiste', false], ['main', 'Hauptspalte', true], ['aside', 'Randspalte', true]],
@@ -1754,6 +1832,7 @@ const CARDS = [
     ['schiefersand-grid-card', GridCard, 'Schiefersand Raster', 'Karten nebeneinander'],
     ['schiefersand-sidebar-card', SidebarCard, 'Schiefersand Seitenleiste', 'Uhr, Navigation, Räume und Familie'],
     ['schiefersand-greeting-card', GreetingCard, 'Schiefersand Begrüßung', 'Begrüßung mit Wetter und Fensterstatus'],
+    ['schiefersand-room-lights-card', RoomLightsCard, 'Schiefersand Lichter nach Räumen', 'Jede Lampe mit Schalter und Regler, nach Räumen sortiert'],
     ['schiefersand-lights-card', LightsCard, 'Schiefersand Lichter', 'Wie viele Lichter an sind, mit Schalter für alle'],
     ['schiefersand-vehicles-card', VehiclesCard, 'Schiefersand Fahrzeuge', 'Mehrere Fahrzeuge kompakt'],
     ['schiefersand-energy-card', EnergyCard, 'Schiefersand Energie', 'Erzeugung und Netz auf einen Blick'],
@@ -1880,6 +1959,14 @@ const EDITORS = {
                 name: { ...text(), required: true }, icon: symbol(), entity: pick(), entities: pick(undefined, true),
             })],
         labels: { alarm: 'Alarmanlage', rows: 'Zeilen', entity: 'Ein Messwert', entities: 'Oder mehrere Türen/Fenster' },
+    },
+    'schiefersand-room-lights-card': {
+        lists: ['rooms'],
+        schema: [TITLE, list('rooms', 'name', 'temperature', {
+            name: { ...text(), required: true }, lights: pick(['light', 'switch', 'input_boolean'], true),
+            temperature: pick(['sensor', 'input_number']), path: { selector: { navigation: {} } },
+        })],
+        labels: { rooms: 'Räume', path: 'Seite beim Antippen' },
     },
     'schiefersand-sidebar-card': {
         lists: ['items', 'rooms', 'persons'],
