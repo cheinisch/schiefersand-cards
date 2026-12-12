@@ -139,6 +139,11 @@ Ab 0.2.0 lässt sich ein komplettes Dashboard mit Seitenleiste aufbauen. Ein Bei
 Außerdem neu: `large: true` bei Wetter und Szenen, `layout: tile` bei der Raumkarte.
 Pfade ohne führenden `/` gelten innerhalb des aktuellen Dashboards.
 
+## Abschnitte-Ansicht
+
+Alle Karten lassen sich auch direkt in der Abschnitte-Ansicht von Home Assistant verwenden. Die
+passende Seitenleiste liefert [Schiefersand Sidebar](https://github.com/cheinisch/schiefersand-sidebar).
+
 ## Visueller Editor
 
 Layout- und Raster-Karte zeigen ihre Karten als Liste: bearbeiten, verschieben, entfernen und neue

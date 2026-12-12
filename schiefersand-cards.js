@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -50,6 +50,7 @@ const STYLE = `
 `;
 
 class SchiefersandCard extends HTMLElement {
+    getGridOptions() { return { columns: 12, rows: 'auto', min_columns: 3 }; }
     constructor() {
         super();
         this.attachShadow({ mode: 'open' });
@@ -718,7 +719,7 @@ class SidebarCard extends SchiefersandCard {
             .avatar.missing { background-color: var(--card-background-color); border: 1px dashed var(--secondary-text-color); color: var(--secondary-text-color); }
             :host([narrow]) ha-card { min-height: 0; padding: 10px; }
             :host([narrow]) .clock, :host([narrow]) .block { display: none; }
-            :host([narrow]) .nav { flex-direction: row; overflow-x: auto; }
+            :host([narrow]) .nav { flex-direction: row; overflow-x: auto; margin-top: 0 !important; }
             :host([narrow]) .nav button { white-space: nowrap; }`;
     }
     // Kreis mit Foto der Person, sonst mit Anfangsbuchstaben; abwesend grau, unbekannt gestrichelt
@@ -778,6 +779,7 @@ class SidebarCard extends SchiefersandCard {
 const BARE = 'ha-card { background: none; border: none; box-shadow: none; padding: 0 4px; }';
 
 class GreetingCard extends SchiefersandCard {
+    getGridOptions() { return { columns: 'full', rows: 'auto' }; }
     static getStubConfig() { return {}; }
     static getConfigForm() {
         return { schema: [
@@ -817,6 +819,7 @@ class GreetingCard extends SchiefersandCard {
 
 // --- "7 von 13 Lichtern an" ---
 class LightsCard extends SchiefersandCard {
+    getGridOptions() { return { columns: 'full', rows: 'auto' }; }
     static getStubConfig() { return { entities: [] }; }
     static getConfigForm() {
         return { schema: [
