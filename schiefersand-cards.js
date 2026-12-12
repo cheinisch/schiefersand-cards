@@ -2,11 +2,11 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 
 const TEXTS = {
-    de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
-    en: { morning: 'Good morning', day: 'Good day', evening: 'Good evening', night: 'Good night', temperature: 'Temperature', on: 'On', off: 'Off', open: 'open', allClosed: 'Windows closed', range: 'Range', tank: 'Fuel', locked: 'Locked', unlocked: 'Unlocked', missing: 'Entity not found', humidity: 'humidity', gusts: 'gusts', rain: 'rain', lightOn: 'Light on', lightOff: 'Light off', of: 'of', allOff: 'All off', allOn: 'All on', lightsOn: 'lights on', online: 'online', allShut: 'Windows and doors closed', home: 'Home', family: 'Family', rooms: 'Rooms', noEvents: 'No events', today: 'Today', tomorrow: 'Tomorrow', week: 'Week', armed: 'Armed', disarmed: 'Disarmed', closed: 'Closed', good: 'Good', fair: 'Fair', poor: 'Poor', details: 'Details' },
+    de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
+    en: { morning: 'Good morning', day: 'Good day', evening: 'Good evening', night: 'Good night', temperature: 'Temperature', on: 'On', off: 'Off', open: 'open', allClosed: 'Windows closed', range: 'Range', tank: 'Fuel', locked: 'Locked', unlocked: 'Unlocked', missing: 'Entity not found', menu: 'Menu', humidity: 'humidity', gusts: 'gusts', rain: 'rain', lightOn: 'Light on', lightOff: 'Light off', of: 'of', allOff: 'All off', allOn: 'All on', lightsOn: 'lights on', online: 'online', allShut: 'Windows and doors closed', home: 'Home', family: 'Family', rooms: 'Rooms', noEvents: 'No events', today: 'Today', tomorrow: 'Tomorrow', week: 'Week', armed: 'Armed', disarmed: 'Disarmed', closed: 'Closed', good: 'Good', fair: 'Fair', poor: 'Poor', details: 'Details' },
 };
 
 const WEATHER_ICONS = {
@@ -677,22 +677,38 @@ class SidebarCard extends SchiefersandCard {
     static getStubConfig() { return { items: [], rooms: [], persons: [] }; }
     connectedCallback() {
         this._timer = setInterval(() => this.update(), 1000);
-        this._onLocation = () => this.update();
+        this._onLocation = () => { this._open = false; this.update(); };
         window.addEventListener('location-changed', this._onLocation);
         window.addEventListener('popstate', this._onLocation);
+        // Menü schließen: Tippen daneben oder Escape
+        this._onOutside = event => { if (this._open && !event.composedPath().includes(this)) this.setOpen(false); };
+        this._onKey = event => { if (this._open && event.key === 'Escape') this.setOpen(false); };
+        window.addEventListener('pointerdown', this._onOutside);
+        window.addEventListener('keydown', this._onKey);
     }
     disconnectedCallback() {
         clearInterval(this._timer);
         window.removeEventListener('location-changed', this._onLocation);
         window.removeEventListener('popstate', this._onLocation);
+        window.removeEventListener('pointerdown', this._onOutside);
+        window.removeEventListener('keydown', this._onKey);
+        this._open = false;
     }
-    static get observedAttributes() { return ['narrow']; }
+    static get observedAttributes() { return ['narrow', 'dock']; }
+    setOpen(open) { this._open = open; this.update(); }
+    // Die Liste im Menü soll beim Neuzeichnen nicht nach oben springen
+    draw() {
+        const scroll = this.shadowRoot.querySelector('.sheet')?.scrollTop || 0;
+        super.draw();
+        const sheet = this.shadowRoot.querySelector('.sheet');
+        if (sheet) sheet.scrollTop = scroll;
+    }
     attributeChangedCallback() { this._signature = null; this.update(); }
     watched() {
         const rooms = this.config.rooms || [];
         return [...rooms.map(r => r.temperature), ...rooms.flatMap(r => r.lights || []), ...(this.config.persons || []).map(p => entry(p).entity)].filter(Boolean);
     }
-    extraSignature() { return new Date().toTimeString().slice(0, 5) + location.pathname; }
+    extraSignature() { return new Date().toTimeString().slice(0, 5) + location.pathname + Boolean(this._open); }
     getCardSize() { return 12; }
     styles() {
         return `ha-card { justify-content: space-between; gap: 14px; padding: 18px 14px; min-height: calc(100vh - var(--header-height, 56px) - 40px); }
@@ -721,7 +737,14 @@ class SidebarCard extends SchiefersandCard {
             :host([narrow]) .clock, :host([narrow]) .block { display: none; }
             /* Schmal: Symbol über Text, mittig; passt es nicht, wird gescrollt */
             :host([narrow]) .nav { flex-direction: row; justify-content: safe center; overflow-x: auto; scrollbar-width: none; margin-top: 0 !important; }
-            :host([narrow]) .nav button { flex: 1 0 auto; max-width: 84px; flex-direction: column-reverse; justify-content: center; gap: 3px; padding: 6px 5px; font-size: 10px; white-space: nowrap; --mdc-icon-size: 20px; border-radius: 20px; }`;
+            :host([narrow]) .nav button { flex: 1 0 auto; max-width: 84px; flex-direction: column-reverse; justify-content: center; gap: 3px; padding: 6px 5px; font-size: 10px; white-space: nowrap; --mdc-icon-size: 20px; border-radius: 20px; }
+            /* Schwebende Leiste (dock): vier Seiten und ein Menü mit allen */
+            :host([dock]) ha-card { overflow: visible; position: relative; backdrop-filter: none; }
+            .sheet { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); max-height: calc(100vh - 230px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 26px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+            :host([narrow]) .sheet .nav, :host([narrow]) .sheet .rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; overflow: visible; }
+            :host([narrow]) .sheet .nav button { max-width: none; flex-direction: row; justify-content: space-between; gap: 8px; padding: 12px; font-size: 14px; border-radius: 14px; }
+            :host([narrow]) .sheet .rooms button { padding: 12px; font-size: 14px; }
+            :host([narrow]) .sheet .block { display: block; }`;
     }
     // Kreis mit Foto der Person, sonst mit Anfangsbuchstaben; abwesend grau, unbekannt gestrichelt
     avatar(person, i) {
@@ -736,8 +759,11 @@ class SidebarCard extends SchiefersandCard {
         return `<button class="avatar ${kind} ${picture ? 'photo' : ''}" style="${esc(style)}" title="${esc(name + ' · ' + where)}" aria-label="${esc(name + ' · ' + where)}" data-action="more" data-arg="${esc(person.entity)}">${picture ? '' : esc(name.slice(0, 1))}</button>`;
     }
     action(type, arg) {
+        if (type === 'menu') return this.setOpen(!this._open);
+        this._open = false;
         super.action(type, arg);
-        if (type === 'navigate') { this.update(); window.scrollTo(0, 0); }
+        if (type === 'navigate') window.scrollTo(0, 0);
+        this.update();
     }
     render() {
         const now = new Date();
@@ -745,18 +771,12 @@ class SidebarCard extends SchiefersandCard {
         const active = path => (resolve(path) === here ? 'active' : '');
         const rooms = this.config.rooms || [], persons = (this.config.persons || []).map(entry);
         const atHome = persons.filter(p => this.state(p.entity)?.state === 'home').length;
-        return `
-            <div>
-                <div class="clock">
-                    <div class="time num">${now.toLocaleTimeString(this.language, { hour: '2-digit', minute: '2-digit' })}</div>
-                    <div class="date">${now.toLocaleDateString(this.language, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-                </div>
-                <div class="nav" style="margin-top:12px">${(this.config.items || []).map(i => `
+        const items = this.config.items || [];
+        const button = i => `
                     <button class="${active(i.path)}" data-action="navigate" data-arg="${esc(i.path)}">
                         <span>${esc(i.name)}</span><ha-icon icon="${esc(i.icon)}"></ha-icon>
-                    </button>`).join('')}
-                </div>
-                ${rooms.length ? `<div class="block" style="margin-top:12px">
+                    </button>`;
+        const roomBlock = () => (rooms.length ? `<div class="block" style="margin-top:12px">
                     <div class="title"><span>${this.t.rooms}</span><span>${rooms.length}</span></div>
                     <div class="rooms">${rooms.map(r => `
                         <button class="${active(r.path)}" data-action="navigate" data-arg="${esc(r.path)}">
@@ -764,15 +784,40 @@ class SidebarCard extends SchiefersandCard {
                             <span class="num" style="opacity:.7;font-size:11px">${r.temperature ? this.number(this.state(r.temperature)?.state) + '°' : ''}</span>
                         </button>`).join('')}
                     </div>
-                </div>` : ''}
-            </div>
-            ${persons.length ? `<div class="block">
+                </div>` : '');
+        const familyBlock = () => (persons.length ? `<div class="block">
                 <div class="muted" style="font-size:11px;padding:0 4px 6px">${this.t.home} (${atHome}/${persons.length})</div>
                 <div class="family">
                     <span class="muted" style="font-size:11px">${this.t.family}</span>
                     <span class="faces">${persons.map((p, i) => this.avatar(p, i)).join('')}</span>
                 </div>
-            </div>` : ''}`;
+            </div>` : '');
+        if (this.hasAttribute('dock')) {
+            const main = items.slice(0, 4);
+            const elsewhere = !main.some(i => active(i.path));
+            return `
+                ${this._open ? `<div class="sheet" role="dialog" aria-label="${this.t.menu}">
+                    <div class="nav">${items.map(button).join('')}</div>
+                    ${roomBlock()}
+                    ${familyBlock()}
+                </div>` : ''}
+                <div class="nav">${main.map(button).join('')}
+                    <button class="${this._open || elsewhere ? 'active' : ''}" data-action="menu" aria-expanded="${Boolean(this._open)}">
+                        <span>${this.t.menu}</span><ha-icon icon="${this._open ? 'mdi:close' : 'mdi:menu'}"></ha-icon>
+                    </button>
+                </div>`;
+        }
+        return `
+            <div>
+                <div class="clock">
+                    <div class="time num">${now.toLocaleTimeString(this.language, { hour: '2-digit', minute: '2-digit' })}</div>
+                    <div class="date">${now.toLocaleDateString(this.language, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+                </div>
+                <div class="nav" style="margin-top:12px">${items.map(button).join('')}
+                </div>
+                ${roomBlock()}
+            </div>
+            ${familyBlock()}`;
     }
 }
 
