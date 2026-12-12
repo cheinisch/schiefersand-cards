@@ -1,187 +1,187 @@
 # Schiefersand Cards
 
-Karten für Home Assistant im Stil des [Schiefersand-Themes](https://github.com/cheinisch/schiefersand-theme).
-Ein Modul, ohne Build-Schritt. Die Farben folgen dem aktiven Theme, in Light und Dark.
+Cards for Home Assistant in the style of the [Schiefersand theme](https://github.com/cheinisch/schiefersand-theme).
+A single module, no build step. Colors follow the active theme, light and dark.
 
 ![Light](images/light.png)
 ![Dark](images/dark.png)
 
-## Installation über HACS
+## Installation via HACS
 
-1. HACS → ⋮ → **Benutzerdefinierte Repositories**.
-2. `https://github.com/cheinisch/schiefersand-cards` eintragen, Typ **Dashboard**.
-3. **Schiefersand Cards** herunterladen und den Browser neu laden.
+1. HACS → ⋮ → **Custom repositories**.
+2. Enter `https://github.com/cheinisch/schiefersand-cards`, type **Dashboard**.
+3. Download **Schiefersand Cards** and reload the browser.
 
-Von Hand: `schiefersand-cards.js` nach `config/www/` kopieren und `/local/schiefersand-cards.js`
-als Ressource vom Typ **JavaScript-Modul** hinzufügen.
+Manual: copy `schiefersand-cards.js` to `config/www/` and add `/local/schiefersand-cards.js`
+as a resource of type **JavaScript module**.
 
-Mit den [Schiefersand Icons](https://github.com/cheinisch/schiefersand-icons) sehen die Karten aus wie oben,
-ohne sie verwenden sie die Material-Design-Icons.
+With the [Schiefersand Icons](https://github.com/cheinisch/schiefersand-icons) the cards look as shown above,
+without them they use the Material Design icons.
 
-## Karten
+## Cards
 
-Ein vollständiges Beispiel steht in [`examples/dashboard.yaml`](examples/dashboard.yaml).
-Die Entitäten darin sind Platzhalter.
+A complete example is in [`examples/dashboard.yaml`](examples/dashboard.yaml).
+The entities in it are placeholders.
 
-### Uhr
+### Clock
 
 ```yaml
 type: custom:schiefersand-clock-card
-greeting: true      # optional, Begrüßung nach Tageszeit
-name: Alex          # optional, sonst der angemeldete Benutzer
+greeting: true      # optional, greeting based on the time of day
+name: Alex          # optional, defaults to the logged-in user
 ```
 
-### Wetter
+### Weather
 
 ```yaml
 type: custom:schiefersand-weather-card
-entity: weather.zuhause
+entity: weather.home
 days: 5             # optional
 ```
 
-### Temperatur
+### Temperature
 
 ```yaml
 type: custom:schiefersand-temperature-card
-entity: sensor.aussen
-name: Außen
-size: large         # oder small
+entity: sensor.outside
+name: Outside
+size: large         # or small
 ```
 
-### Licht
+### Light
 
 ```yaml
 type: custom:schiefersand-light-card
-name: Balkon
-entities:           # eine oder mehrere, werden gemeinsam geschaltet
-  - light.balkon_wand
-  - light.balkon_stand
+name: Balcony
+entities:           # one or more, switched together
+  - light.balcony_wall
+  - light.balcony_floor
 ```
 
-### Anzeige
+### Gauge
 
 ```yaml
 type: custom:schiefersand-gauge-card
-entity: sensor.balkonkraftwerk
-name: BKW
+entity: sensor.balcony_solar
+name: Solar
 min: 0
 max: 800
 color: "#D4A373"    # optional
 ```
 
-### Szenen
+### Scenes
 
 ```yaml
 type: custom:schiefersand-scene-card
-title: Szenen
+title: Scenes
 entities:
-  - scene.abend
-  - entity: script.gute_nacht
-    name: Gute Nacht
+  - scene.evening
+  - entity: script.good_night
+    name: Good night
     icon: sand:moon
 ```
 
-### Raum
+### Room
 
 ```yaml
 type: custom:schiefersand-room-card
-name: Wohnzimmer
+name: Living room
 icon: sand:sofa
-temperature: sensor.wohnzimmer_temperatur
-lights: [light.wohnzimmer]
-windows: [binary_sensor.terrassentuer]
-navigation_path: /lovelace/wohnzimmer
+temperature: sensor.living_room_temperature
+lights: [light.living_room]
+windows: [binary_sensor.patio_door]
+navigation_path: /lovelace/living-room
 ```
 
-### Fahrzeug
+### Vehicle
 
 ```yaml
 type: custom:schiefersand-vehicle-card
-name: Kombi
-fuel: sensor.kombi_tank          # in Prozent
-range: sensor.kombi_reichweite
-lock: lock.kombi
-location: device_tracker.kombi
+name: Estate
+fuel: sensor.car_fuel            # in percent
+range: sensor.car_range
+lock: lock.car
+location: device_tracker.car
 ```
 
-Ein Tipp auf das Schloss öffnet die Details, er ver- oder entriegelt nicht direkt.
+Tapping the lock opens the details, it does not lock or unlock directly.
 
-Ab 0.6.0 kann die Karte das Fahrzeug auch zeigen:
+Since 0.6.0 the card can also show the vehicle:
 
 ```yaml
-graphic: kombi                   # kompakt, suv, kombi, limousine oder transporter
-color: "#5B7C99"                 # Lackfarbe der Silhouette
-image: /local/auto.png           # oder ein eigenes Bild, hat Vorrang vor graphic
+graphic: kombi                   # kompakt (hatchback), suv, kombi (estate), limousine (sedan) or transporter (van)
+color: "#5B7C99"                 # paint color of the silhouette
+image: /local/car.png            # or your own image, takes precedence over graphic
 ```
 
-Eigene Bilder liegen in `config/www/` und sind unter `/local/` erreichbar, am besten als PNG mit
-transparentem Hintergrund. Auch eine `image.`- oder `camera.`-Entität ist möglich. Dieselben drei
-Optionen gelten je Eintrag unter `vehicles` in der `schiefersand-vehicles-card`.
+Your own images go into `config/www/` and are available under `/local/`, ideally as PNG with a
+transparent background. An `image.` or `camera.` entity works too. The same three options apply to
+each entry under `vehicles` in the `schiefersand-vehicles-card`.
 
-### Fahrzeugdetails
+### Vehicle details
 
-Ab 0.7.0 gibt es vier Karten für eine eigene Fahrzeugseite. Alle Sensoren lassen sich im
-grafischen Editor auswählen, leere Felder werden ausgeblendet. Ein vollständiges Beispiel steht in
+Since 0.7.0 there are four cards for a dedicated vehicle page. All sensors can be picked in the
+visual editor, empty fields are hidden. A complete example is in
 [`examples/fahrzeug.yaml`](examples/fahrzeug.yaml).
 
-| Karte | Aufgabe |
+| Card | Purpose |
 |---|---|
-| `schiefersand-vehicle-status-card` | Türen, Fenster, Klappen und Licht in der Draufsicht (vorne ist oben) |
-| `schiefersand-vehicle-service-card` | Ölservice, Inspektion, AdBlue, Kilometerstand, mit Warnung |
-| `schiefersand-trip-card` | Strecke, Fahrzeit, Tempo und Verbrauch |
-| `schiefersand-actions-card` | Tasten wie Blinken oder Hupen |
+| `schiefersand-vehicle-status-card` | Doors, windows, hatches and lights in a top view (front is up) |
+| `schiefersand-vehicle-service-card` | Oil service, inspection, AdBlue and odometer, with warnings |
+| `schiefersand-trip-card` | Distance, driving time, speed and consumption |
+| `schiefersand-actions-card` | Buttons such as flash lights or honk |
 
-Die Balken der Wartungskarte brauchen eine Bezugsgröße. Voreingestellt sind 15 000 km (Öl),
-30 000 km (Inspektion) und 9 000 km (AdBlue), bitte passend zum Fahrzeug ändern. Gewarnt wird ab
-500 km oder 30 Tagen. Die Steuerungskarte löst erst beim zweiten Tippen aus (`instant: true`
-schaltet das ab), Schlösser öffnen nur die Detailansicht.
+The bars of the service card need a reference value. The defaults are 15,000 km (oil),
+30,000 km (inspection) and 9,000 km (AdBlue), adjust them to your vehicle. Warnings start at
+500 km or 30 days. The actions card only fires on the second tap (`instant: true`
+turns this off), locks only open the detail view.
 
 ### Status
 
 ```yaml
 type: custom:schiefersand-status-card
-title: Haus
+title: House
 columns: 1
 entities:
-  - binary_sensor.haustuer
+  - binary_sensor.front_door
   - entity: sensor.backup_status
     name: Backup
-    warn: ["failed"]             # optional: Zustände, die orange markiert werden
+    warn: ["failed"]             # optional: states that are highlighted in orange
 ```
 
-## Ganze Seiten bauen
+## Building whole pages
 
-Ab 0.2.0 lässt sich ein komplettes Dashboard mit Seitenleiste aufbauen. Ein Beispiel steht in
-[`examples/layout.yaml`](examples/layout.yaml). Die Layout-Karte gehört in eine Ansicht vom Typ `panel`.
+Since 0.2.0 you can build a complete dashboard with a sidebar. An example is in
+[`examples/layout.yaml`](examples/layout.yaml). The layout card belongs in a view of type `panel`.
 
-| Karte | Aufgabe | Wichtige Optionen |
+| Card | Purpose | Main options |
 |---|---|---|
-| `schiefersand-layout-card` | Seitenleiste, Kopfzeile, Haupt- und Randspalte | `sidebar`, `header`, `main`, `aside` |
-| `schiefersand-grid-card` | Karten nebeneinander | `columns`, `min_width`, `cards` |
-| `schiefersand-sidebar-card` | Uhr, Navigation, Räume, Familie | `items`, `rooms`, `persons` |
-| `schiefersand-greeting-card` | Begrüßung oder Seitentitel | `title`, `weather`, `openings` |
-| `schiefersand-lights-card` | "3 von 8 Lichtern an" mit Schalter | `entities` |
-| `schiefersand-vehicles-card` | Mehrere Fahrzeuge kompakt | `vehicles`, `navigation_path` |
-| `schiefersand-energy-card` | Erzeugung und Netz | `entity`, `label`, `secondary`, `badge` |
-| `schiefersand-agenda-card` | Nächste Termine | `entities`, `days`, `max` |
-| `schiefersand-house-card` | Alarm, Türen, Luftqualität | `alarm`, `rows` |
+| `schiefersand-layout-card` | Sidebar, header, main and side column | `sidebar`, `header`, `main`, `aside` |
+| `schiefersand-grid-card` | Cards side by side | `columns`, `min_width`, `cards` |
+| `schiefersand-sidebar-card` | Clock, navigation, rooms, family | `items`, `rooms`, `persons` |
+| `schiefersand-greeting-card` | Greeting or page title | `title`, `weather`, `openings` |
+| `schiefersand-lights-card` | "3 of 8 lights on" with a switch | `entities` |
+| `schiefersand-vehicles-card` | Several vehicles, compact | `vehicles`, `navigation_path` |
+| `schiefersand-energy-card` | Production and grid | `entity`, `label`, `secondary`, `badge` |
+| `schiefersand-agenda-card` | Upcoming events | `entities`, `days`, `max` |
+| `schiefersand-house-card` | Alarm, doors, air quality | `alarm`, `rows` |
 
-Außerdem neu: `large: true` bei Wetter und Szenen, `layout: tile` bei der Raumkarte.
-Pfade ohne führenden `/` gelten innerhalb des aktuellen Dashboards.
+Also new: `large: true` for weather and scenes, `layout: tile` for the room card.
+Paths without a leading `/` are relative to the current dashboard.
 
-## Abschnitte-Ansicht
+## Sections view
 
-Alle Karten lassen sich auch direkt in der Abschnitte-Ansicht von Home Assistant verwenden. Die
-passende Seitenleiste liefert [Schiefersand Sidebar](https://github.com/cheinisch/schiefersand-sidebar).
+All cards can also be used directly in the Home Assistant sections view. The matching sidebar
+comes from [Schiefersand Sidebar](https://github.com/cheinisch/schiefersand-sidebar).
 
-## Visueller Editor
+## Visual editor
 
-Layout- und Raster-Karte zeigen ihre Karten als Liste: bearbeiten, verschieben, entfernen und neue
-hinzufügen. So lässt sich eine ganze Seite ohne YAML anpassen.
+The layout and grid cards show their cards as a list: edit, move, remove and add new ones.
+This way a whole page can be adjusted without YAML.
 
-Uhr, Wetter, Temperatur, Licht, Anzeige, Raum, Fahrzeug, Begrüßung, Lichter und Energie bringen ein
-Formular mit. Die übrigen Karten werden im selben Dialog in YAML eingerichtet.
+Clock, weather, temperature, light, gauge, room, vehicle, vehicle details, greeting, lights and energy
+come with a form. The remaining cards are configured in YAML in the same dialog.
 
-## Lizenz
+## License
 
-AGPL-3.0, siehe `LICENSE`.
+AGPL-3.0, see `LICENSE`.
