@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -717,10 +717,11 @@ class SidebarCard extends SchiefersandCard {
             .avatar.away { background-color: var(--divider-color); color: var(--secondary-text-color); }
             .avatar.away.photo { filter: grayscale(1) brightness(1.15) contrast(.6); }
             .avatar.missing { background-color: var(--card-background-color); border: 1px dashed var(--secondary-text-color); color: var(--secondary-text-color); }
-            :host([narrow]) ha-card { min-height: 0; padding: 10px; }
+            :host([narrow]) ha-card { min-height: 0; padding: 6px; border-radius: 26px; justify-content: center; }
             :host([narrow]) .clock, :host([narrow]) .block { display: none; }
-            :host([narrow]) .nav { flex-direction: row; overflow-x: auto; margin-top: 0 !important; }
-            :host([narrow]) .nav button { white-space: nowrap; }`;
+            /* Schmal: Symbol über Text, mittig; passt es nicht, wird gescrollt */
+            :host([narrow]) .nav { flex-direction: row; justify-content: safe center; overflow-x: auto; scrollbar-width: none; margin-top: 0 !important; }
+            :host([narrow]) .nav button { flex: 1 0 auto; max-width: 84px; flex-direction: column-reverse; justify-content: center; gap: 3px; padding: 6px 5px; font-size: 10px; white-space: nowrap; --mdc-icon-size: 20px; border-radius: 20px; }`;
     }
     // Kreis mit Foto der Person, sonst mit Anfangsbuchstaben; abwesend grau, unbekannt gestrichelt
     avatar(person, i) {
