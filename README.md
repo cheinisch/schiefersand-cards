@@ -162,6 +162,8 @@ Since 0.7.3 every card has a visual editor, including scene, status, agenda, hou
 
 Since 0.7.4 the grid card accepts `template` (CSS grid columns such as `226px 344px minmax(0,1fr)`) for wide screens; below `min_template` pixels (default 1800) the cards wrap.
 
+Since 0.7.5 the compact vehicles card accepts `picture_height` (pixels, default 96) for the large picture of a single vehicle.
+
 ## Long press and double tap
 
 Since 0.7.2 light and scene buttons know a long press and a double tap. They take actions in the

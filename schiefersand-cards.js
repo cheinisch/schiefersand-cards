@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.4';
+const VERSION = '0.7.5';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -1135,6 +1135,7 @@ class VehiclesCard extends SchiefersandCard {
         return { schema: [
             { name: 'title', selector: { text: {} } },
             { name: 'navigation_path', selector: { navigation: {} } },
+            { name: 'picture_height', selector: { number: { min: 30, max: 200, mode: 'box', unit_of_measurement: 'px' } } },
             { name: 'vehicles', selector: { object: { multiple: true, label_field: 'name', fields } } },
         ] };
     }
@@ -1163,7 +1164,7 @@ class VehiclesCard extends SchiefersandCard {
                 // Ein einzelnes Fahrzeug bekommt sein Bild groß, mehrere als Vorschau daneben
                 const single = this.config.vehicles.length === 1;
                 const picture = vehiclePicture(this, { ...v, color: v.color || (i % 2 ? '#6B9080' : 'var(--primary-color)') },
-                    single ? 'height:96px' : `width:${hasPicture(v) ? '96px;height:52px' : '72px;height:34px'};flex:none`);
+                    single ? `height:${Number(this.config.picture_height) || 96}px` : `width:${hasPicture(v) ? '96px;height:52px' : '72px;height:34px'};flex:none`);
                 return `
                 ${single ? picture : ''}
                 <div class="row">
@@ -1851,7 +1852,7 @@ const LABELS = {
     all_windows: 'Alle Fenster (Sammelsensor)', window_fl: 'Fenster vorne links', window_fr: 'Fenster vorne rechts', window_rl: 'Fenster hinten links', window_rr: 'Fenster hinten rechts',
     sunroof: 'Schiebedach', trunk: 'Kofferraum', hood: 'Motorhaube', light: 'Licht',
     oil_distance: 'Ölservice (km)', oil_days: 'Ölservice (Tage)', inspection_distance: 'Inspektion (km)', inspection_days: 'Inspektion (Tage)', adblue: 'AdBlue-Reichweite', odometer: 'Kilometerstand',
-    oil_interval: 'Ölservice-Intervall (km, voller Balken)', inspection_interval: 'Inspektionsintervall (km, voller Balken)', adblue_full: 'AdBlue-Reichweite bei vollem Tank (km)', warn_distance: 'Warnen ab (km)', warn_days: 'Warnen ab (Tage)',
+    picture_height: 'Höhe des Fahrzeugbilds', oil_interval: 'Ölservice-Intervall (km, voller Balken)', inspection_interval: 'Inspektionsintervall (km, voller Balken)', adblue_full: 'AdBlue-Reichweite bei vollem Tank (km)', warn_distance: 'Warnen ab (km)', warn_days: 'Warnen ab (Tage)',
     distance: 'Strecke', duration: 'Fahrzeit', speed: 'Durchschnittstempo', consumption: 'Durchschnittsverbrauch', instant: 'Sofort auslösen, ohne zweites Tippen',
 };
 for (const [, element] of CARDS) {
