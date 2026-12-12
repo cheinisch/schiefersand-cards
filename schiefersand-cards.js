@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -703,11 +703,28 @@ class SidebarCard extends SchiefersandCard {
             .dot.on { background: var(--schiefersand-sand, #D4A373); }
             .family { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 16px; background: var(--primary-background-color); }
             .avatar { width: 28px; height: 28px; border-radius: 50%; margin-left: -7px; border: 2px solid var(--card-background-color); color: #fff; font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
-            .avatar.away { opacity: .35; }
+            .faces { display: flex; }
+            .avatar { background-size: cover; background-position: center; box-sizing: border-box; }
+            /* Deckend bleiben: durchsichtige Kreise scheinen ineinander */
+            .avatar.away { background-color: var(--divider-color); color: var(--secondary-text-color); }
+            .avatar.away.photo { filter: grayscale(1) brightness(1.15) contrast(.6); }
+            .avatar.missing { background-color: var(--card-background-color); border: 1px dashed var(--secondary-text-color); color: var(--secondary-text-color); }
             :host([narrow]) ha-card { min-height: 0; padding: 10px; }
             :host([narrow]) .clock, :host([narrow]) .block { display: none; }
             :host([narrow]) .nav { flex-direction: row; overflow-x: auto; }
             :host([narrow]) .nav button { white-space: nowrap; }`;
+    }
+    // Kreis mit Foto der Person, sonst mit Anfangsbuchstaben; abwesend grau, unbekannt gestrichelt
+    avatar(person, i) {
+        const state = this.state(person.entity);
+        const name = this.friendly(person.entity, person.name);
+        const picture = state?.attributes.entity_picture;
+        const kind = !state ? 'missing' : state.state === 'home' ? '' : 'away';
+        const style = picture
+            ? `background-image:url("${String(picture).replace(/"/g, '%22')}")`
+            : kind ? '' : `background-color:${person.color || PERSON_COLORS[i % PERSON_COLORS.length]}`;
+        const where = !state ? this.t.missing : this._hass.formatEntityState ? this._hass.formatEntityState(state) : state.state;
+        return `<button class="avatar ${kind} ${picture ? 'photo' : ''}" style="${esc(style)}" title="${esc(name + ' · ' + where)}" aria-label="${esc(name + ' · ' + where)}" data-action="more" data-arg="${esc(person.entity)}">${picture ? '' : esc(name.slice(0, 1))}</button>`;
     }
     action(type, arg) {
         super.action(type, arg);
@@ -744,11 +761,7 @@ class SidebarCard extends SchiefersandCard {
                 <div class="muted" style="font-size:11px;padding:0 4px 6px">${this.t.home} (${atHome}/${persons.length})</div>
                 <div class="family">
                     <span class="muted" style="font-size:11px">${this.t.family}</span>
-                    <span>${persons.map((p, i) => {
-                        const name = this.friendly(p.entity, p.name);
-                        const home = this.state(p.entity)?.state === 'home';
-                        return `<button class="avatar ${home ? '' : 'away'}" style="background:${esc(p.color || PERSON_COLORS[i % PERSON_COLORS.length])}" title="${esc(name)}" data-action="more" data-arg="${esc(p.entity)}">${esc(name.slice(0, 1))}</button>`;
-                    }).join('')}</span>
+                    <span class="faces">${persons.map((p, i) => this.avatar(p, i)).join('')}</span>
                 </div>
             </div>` : ''}`;
     }
