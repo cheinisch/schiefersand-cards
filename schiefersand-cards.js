@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.5.1';
+const VERSION = '0.6.0';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -480,6 +480,39 @@ class RoomCard extends SchiefersandCard {
 }
 
 // --- Fahrzeug ---
+// Schlichte Seitenansichten: Karosserie und Scheiben je Bauform, Räder für alle gleich
+const BODIES = {
+    kompakt: ['M22 70V52Q22 43 34 41L62 37L90 18Q94 15 100 15H170Q180 15 185 22L204 41Q218 43 218 54V70H207A22 22 0 0 0 163 70H77A22 22 0 0 0 33 70Z',
+        'M73 37L94 22Q96 20 100 20H124V37ZM130 20H169Q175 20 178 25L190 37H130Z'],
+    suv: ['M14 70V48Q14 39 26 37L58 33L82 12Q86 9 92 9H184Q193 9 197 16L212 36Q228 39 228 50V70H207A22 22 0 0 0 163 70H77A22 22 0 0 0 33 70Z',
+        'M69 33L87 16Q89 14 93 14H125V33ZM131 14H183Q189 14 192 19L202 33H131Z'],
+    kombi: ['M8 70V55Q8 46 20 44L64 39L96 21Q101 18 108 18H198Q209 18 215 26L226 42Q234 45 234 55V70H207A22 22 0 0 0 163 70H77A22 22 0 0 0 33 70Z',
+        'M77 39L99 25Q102 23 108 23H132V39ZM138 23H172V39H138ZM178 23H197Q204 23 208 28L216 39H178Z'],
+    limousine: ['M8 70V55Q8 46 20 44L62 39L92 21Q97 18 104 18H148Q157 18 164 23L188 40L224 43Q234 45 234 55V70H207A22 22 0 0 0 163 70H77A22 22 0 0 0 33 70Z',
+        'M75 39L95 25Q98 23 104 23H121V39ZM127 23H147Q153 23 158 26L176 39H127Z'],
+    transporter: ['M12 70V50Q12 41 24 39L50 12Q55 7 64 7H222Q230 7 230 15V70H207A22 22 0 0 0 163 70H77A22 22 0 0 0 33 70Z',
+        'M38 38L56 16Q58 13 64 13H86V38ZM93 13H134V38H93ZM141 13H182V38H141Z'],
+};
+const PICTURE_STYLE = `.picture { display: block; width: 100%; object-fit: contain; }
+    .picture .body { fill: var(--vehicle-color, var(--primary-color)); }
+    .picture .glass { fill: var(--ha-card-background, var(--card-background-color, #fff)); opacity: .75; }
+    .picture .tyre { fill: #2B3036; stroke: var(--divider-color); stroke-width: 1; }
+    .picture .hub { fill: #C9CED4; }`;
+
+// Eigenes Bild (URL, image.- oder camera.-Entität) hat Vorrang vor der Silhouette
+function vehiclePicture(card, vehicle, style) {
+    let source = vehicle.image;
+    if (source && /^(image|camera|person)\./.test(source)) source = card.state(source)?.attributes.entity_picture;
+    if (source) return `<img class="picture" style="${style}" src="${esc(source)}" alt="">`;
+    const body = BODIES[vehicle.graphic];
+    if (!body) return '';
+    const wheel = x => `<circle class="tyre" cx="${x}" cy="70" r="17"/><circle class="hub" cx="${x}" cy="70" r="7"/>`;
+    const color = vehicle.color ? `--vehicle-color:${esc(vehicle.color)};` : '';
+    return `<svg class="picture" style="${color}${style}" viewBox="0 0 240 90" aria-hidden="true">
+        <path class="body" d="${body[0]}"/><path class="glass" d="${body[1]}"/>${wheel(55)}${wheel(185)}</svg>`;
+}
+const pictureEntity = v => /^(image|camera|person)\./.test(v.image || '') ? v.image : null;
+
 class VehicleCard extends SchiefersandCard {
     static getStubConfig() { return { name: 'Auto' }; }
     static getConfigForm() {
@@ -489,14 +522,20 @@ class VehicleCard extends SchiefersandCard {
             { name: 'range', selector: { entity: { domain: ['sensor', 'input_number'] } } },
             { name: 'lock', selector: { entity: { domain: ['lock', 'binary_sensor'] } } },
             { name: 'location', selector: { entity: { domain: ['device_tracker', 'sensor'] } } },
+            { name: 'graphic', selector: { select: { mode: 'dropdown', options: [
+                { value: 'none', label: '–' }, { value: 'kompakt', label: 'Kompakt' }, { value: 'suv', label: 'SUV' },
+                { value: 'kombi', label: 'Kombi' }, { value: 'limousine', label: 'Limousine' }, { value: 'transporter', label: 'Transporter' }] } } },
+            { name: 'color', selector: { text: {} } },
+            { name: 'image', selector: { text: {} } },
         ] };
     }
     validate(config) { if (!config.name) throw new Error('name fehlt'); }
-    watched() { return [this.config.fuel, this.config.range, this.config.lock, this.config.location]; }
+    watched() { return [this.config.fuel, this.config.range, this.config.lock, this.config.location, pictureEntity(this.config)].filter(Boolean); }
     styles() {
         return `.bar { height: 6px; border-radius: 99px; background: var(--divider-color); overflow: hidden; }
             .bar div { height: 100%; background: var(--primary-color); }
-            .badge.locked { color: var(--success-color); } .badge.unlocked { color: var(--warning-color); }`;
+            .badge.locked { color: var(--success-color); } .badge.unlocked { color: var(--warning-color); }
+            ${PICTURE_STYLE}`;
     }
     render() {
         const { name, fuel, range, lock, location } = this.config;
@@ -516,6 +555,7 @@ class VehicleCard extends SchiefersandCard {
                 </div>
                 ${lockState ? `<button class="badge ${locked ? 'locked' : 'unlocked'}" data-action="more" data-arg="${esc(lock)}" aria-label="${locked ? this.t.locked : this.t.unlocked}"><ha-icon icon="${icon(locked ? 'lock' : 'unlock')}"></ha-icon></button>` : ''}
             </div>
+            ${vehiclePicture(this, this.config, 'height:110px')}
             ${fuelState ? `<div class="bar"><div style="width:${level}%"></div></div>` : ''}
             ${details ? `<div class="muted">${esc(details)}</div>` : ''}`;
     }
@@ -892,7 +932,7 @@ class LightsCard extends SchiefersandCard {
 class VehiclesCard extends SchiefersandCard {
     static getStubConfig() { return { vehicles: [] }; }
     validate(config) { if (!config.vehicles?.length) throw new Error('vehicles fehlt'); }
-    watched() { return this.config.vehicles.flatMap(v => [v.fuel, v.range, v.lock]).filter(Boolean); }
+    watched() { return this.config.vehicles.flatMap(v => [v.fuel, v.range, v.lock, pictureEntity(v)]).filter(Boolean); }
     getCardSize() { return 3; }
     styles() {
         return `ha-card { justify-content: flex-start; }
@@ -900,7 +940,8 @@ class VehiclesCard extends SchiefersandCard {
             .bar { height: 6px; border-radius: 99px; background: var(--secondary-background-color); overflow: hidden; margin-top: 6px; }
             .bar div { height: 100%; }
             .badge { width: 32px; height: 32px; --mdc-icon-size: 16px; }
-            .badge.locked { color: var(--success-color); } .badge.unlocked { color: var(--warning-color); }`;
+            .badge.locked { color: var(--success-color); } .badge.unlocked { color: var(--warning-color); }
+            ${PICTURE_STYLE}`;
     }
     render() {
         return `
@@ -914,6 +955,7 @@ class VehiclesCard extends SchiefersandCard {
                 const locked = lock && (v.lock.startsWith('lock.') ? lock.state === 'locked' : lock.state === 'off');
                 return `
                 <div class="row">
+                    ${vehiclePicture(this, { ...v, color: v.color || (i % 2 ? '#6B9080' : 'var(--primary-color)') }, 'width:72px;height:34px;flex:none')}
                     <div class="grow">
                         <div class="row" style="justify-content:space-between">
                             <span class="name">${esc(v.name)}</span>
@@ -1282,7 +1324,7 @@ const LABELS = {
     large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
-    weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert',
+    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (z. B. /local/auto.png)', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert',
 };
 for (const [, element] of CARDS) {
     const original = element.getConfigForm;

@@ -106,6 +106,18 @@ location: device_tracker.kombi
 
 Ein Tipp auf das Schloss öffnet die Details, er ver- oder entriegelt nicht direkt.
 
+Ab 0.6.0 kann die Karte das Fahrzeug auch zeigen:
+
+```yaml
+graphic: kombi                   # kompakt, suv, kombi, limousine oder transporter
+color: "#5B7C99"                 # Lackfarbe der Silhouette
+image: /local/auto.png           # oder ein eigenes Bild, hat Vorrang vor graphic
+```
+
+Eigene Bilder liegen in `config/www/` und sind unter `/local/` erreichbar, am besten als PNG mit
+transparentem Hintergrund. Auch eine `image.`- oder `camera.`-Entität ist möglich. Dieselben drei
+Optionen gelten je Eintrag unter `vehicles` in der `schiefersand-vehicles-card`.
+
 ### Status
 
 ```yaml
