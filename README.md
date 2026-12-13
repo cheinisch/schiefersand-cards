@@ -66,6 +66,21 @@ brightness. Only what the light supports is shown; tapping the tile switches it.
 Since 0.7.6 you can set your own second line with `subtitle: RGB Strip` and hide the warm and cool
 white buttons with `hide_white: true`.
 
+### Christmas tree
+
+```yaml
+type: custom:schiefersand-christmas-tree-card
+entity: light.twinkly_tree
+name: Christmas tree              # optional
+mode: select.twinkly_tree_mode    # optional, found automatically
+modes: [color, effect, movie]     # optional, default: color, effect, movie, playlist
+```
+
+Since 0.7.7. A tree whose lights twinkle while the lamp is on. Tap the tree to switch it, pick
+multicolor or one of the Christmas colors, choose a mode (saved effects are listed in movie mode) and
+set the brightness. Made for Twinkly, but it works
+with any light; controls the light does not support are hidden.
+
 ### Gauge
 
 ```yaml

@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.6';
+const VERSION = '0.7.7';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -1819,11 +1819,147 @@ class ActionsCard extends SchiefersandCard {
     }
 }
 
+// --- Weihnachtsbaum, z. B. für Twinkly ---
+const TREE_COLORS = [['#E5564A', 'Rot', 'Red'], ['#4CAF70', 'Grün', 'Green'], ['#F0C05A', 'Gold', 'Gold'], ['#5B93D6', 'Blau', 'Blue'], ['#FFD9A0', 'Warmweiß', 'Warm white']];
+const TREE_MODES = { color: ['Farbe', 'Color'], demo: ['Demo', 'Demo'], effect: ['Effekt', 'Effect'], movie: ['Film', 'Movie'], playlist: ['Playlist', 'Playlist'], rt: ['Echtzeit', 'Real time'] };
+const TREE_BULBS = [[100, 44], [89, 62], [111, 66], [97, 82], [80, 92], [119, 96], [103, 106], [72, 116], [90, 122], [127, 124], [110, 134], [62, 146], [82, 152], [138, 152], [100, 158], [120, 164], [52, 174], [74, 178], [148, 176], [95, 182], [130, 184]];
+const TREE_MULTI = 'conic-gradient(#E5564A, #F0C05A, #4CAF70, #5B93D6, #E5564A)';
+
+class ChristmasTreeCard extends SchiefersandCard {
+    static getStubConfig(hass) {
+        const lights = Object.keys(hass.states).filter(id => id.startsWith('light.'));
+        return { entity: lights.find(id => /twinkly|baum|tree/.test(id)) || lights[0] || '' };
+    }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'entity', required: true, selector: { entity: { domain: ['light', 'switch', 'input_boolean'] } } },
+            { name: 'mode', selector: { entity: { domain: ['select', 'input_select'] } } },
+            { name: 'name', selector: { text: {} } },
+        ] };
+    }
+    validate(config) { if (!config.entity) throw new Error('entity fehlt'); }
+    // Modus-Auswahl: angegeben oder passend zum Namen der Lampe gesucht
+    get modeId() {
+        if (this.config.mode) return this.config.mode;
+        const name = this.config.entity.split('.')[1];
+        return [`select.${name}_mode`, `select.${name}_modus`].find(id => this.state(id));
+    }
+    watched() { return [this.config.entity, this._hass && this.modeId]; }
+    getCardSize() { return 7; }
+    styles() {
+        return `ha-card { gap: 14px; justify-content: flex-start; }
+            .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; }
+            .level { font-size: 13px; font-weight: 600; white-space: nowrap; }
+            .tree { display: block; width: 100%; padding: 10px 0 2px; border-radius: 16px; text-align: center;
+                background: radial-gradient(ellipse at 50% 100%, var(--secondary-background-color), transparent 75%); }
+            svg { width: 100%; max-width: 270px; height: auto; }
+            .bulb { fill: #8A948F; opacity: .6; }
+            .lit .bulb { fill: var(--bulb); opacity: 1; }
+            .halo { fill: none; }
+            .lit .halo { fill: var(--bulb); opacity: var(--glow); }
+            .lit g { animation: twinkle 2.4s ease-in-out infinite; }
+            @keyframes twinkle { 50% { opacity: .3; } }
+            @media (prefers-reduced-motion: reduce) { .lit g { animation: none; } }
+            .swatches { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+            .swatch { width: 36px; height: 36px; padding: 4px; }
+            .swatch span { display: block; width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
+            .swatch.active span { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
+            .modes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--secondary-background-color); }
+            .mode { min-height: 34px; border-radius: 11px; font-size: 12px; font-weight: 500; text-align: center; overflow: hidden; }
+            .mode.active { background: var(--primary-text-color); color: var(--card-background-color, #fff); }
+            select { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--secondary-background-color); color: var(--primary-text-color); font: inherit; font-size: 13px; }
+            input { display: block; width: 100%; height: 28px; margin: 0; accent-color: var(--schiefersand-sand, #D4A373); cursor: pointer; }`;
+    }
+    draw() {
+        // Während Regler oder Auswahl bedient werden, nicht neu zeichnen
+        if (this._dragging || this.shadowRoot.activeElement?.tagName === 'SELECT') { this._signature = null; return; }
+        super.draw();
+        const slider = this.shadowRoot.querySelector('input'), effects = this.shadowRoot.querySelector('select');
+        const release = () => { if (this._dragging) { this._dragging = false; this._signature = null; this.update(); } };
+        slider?.addEventListener('input', () => { this._dragging = true; this.shadowRoot.querySelector('.level').textContent = `${slider.value} %`; });
+        slider?.addEventListener('change', () => { this._hass.callService('light', 'turn_on', { entity_id: this.config.entity, brightness_pct: Number(slider.value) }); release(); });
+        for (const type of ['pointercancel', 'blur']) slider?.addEventListener(type, release);
+        effects?.addEventListener('change', () => { this._hass.callService('light', 'turn_on', { entity_id: this.config.entity, effect: effects.value }); effects.blur(); });
+        effects?.addEventListener('blur', () => { this._signature = null; this.update(); });
+    }
+    selectMode(option) {
+        this._hass.callService(this.modeId.split('.')[0], 'select_option', { entity_id: this.modeId, option });
+    }
+    action(type, arg) {
+        if (type === 'mode') return this.selectMode(arg);
+        if (type === 'multi') {
+            // Zurück auf bunt: gespeicherten Film abspielen, sonst den Effektmodus
+            const options = this.state(this.modeId)?.attributes.options || [];
+            const movies = (this.state(this.config.entity)?.attributes.effect_list || []).some(e => e !== 'off');
+            const option = movies && options.includes('movie') ? 'movie' : options.find(o => o === 'effect' || o === 'demo');
+            if (option) this.selectMode(option);
+            return;
+        }
+        if (type === 'rgb') {
+            this._hass.callService('light', 'turn_on', { entity_id: this.config.entity, rgb_color: rgbOf(arg) });
+            // Twinkly übergeht eine unveränderte Farbe, deshalb zusätzlich den Modus setzen
+            if (this.state(this.modeId)?.attributes.options?.includes('color')) this.selectMode('color');
+            return;
+        }
+        super.action(type, arg);
+    }
+    render() {
+        const light = this.state(this.config.entity);
+        if (!light) return this.missing(this.config.entity);
+        const german = this.language.startsWith('de'), pick = ([de, en]) => (german ? de : en);
+        const on = light.state === 'on', a = light.attributes;
+        const modes = this.state(this.modeId), mode = modes?.state;
+        const colorModes = a.supported_color_modes || [];
+        const colored = colorModes.some(m => ['hs', 'rgb', 'xy', 'rgbw', 'rgbww'].includes(m));
+        const dimmable = colorModes.some(m => m !== 'onoff');
+        const level = a.brightness ? Math.round(a.brightness / 2.55) : on ? 100 : 0;
+        const inColor = on && a.rgb_color && (!modes || mode === 'color');
+        const bulbs = TREE_BULBS.map(([x, y], i) => {
+            const fill = inColor ? `rgb(${a.rgb_color.join(',')})` : TREE_COLORS[(i * 3) % TREE_COLORS.length][0];
+            const delay = `animation-delay:-${((i * 7) % 24) / 10}s`;
+            return `<g style="--bulb:${fill};${delay}"><circle class="halo" cx="${x}" cy="${y}" r="9"/><circle class="bulb" cx="${x}" cy="${y}" r="4.2"/></g>`;
+        }).join('');
+        const options = modes?.attributes.options || [];
+        const list = (this.config.modes || ['color', 'effect', 'movie', 'playlist']).filter(o => options.includes(o));
+        const chips = list.length ? `<div class="modes">${list.map(o =>
+            `<button class="mode ${on && mode === o ? 'active' : ''}" aria-pressed="${on && mode === o}" data-action="mode" data-arg="${esc(o)}">${esc(TREE_MODES[o] ? pick(TREE_MODES[o]) : o)}</button>`).join('')}</div>` : '';
+        const near = hex => inColor && rgbOf(hex).every((v, i) => Math.abs(v - a.rgb_color[i]) < 16);
+        const swatch = (active, background, label, action, arg = '') =>
+            `<button class="swatch ${active ? 'active' : ''}" data-action="${action}" data-arg="${arg}" aria-label="${label}" title="${label}"><span style="background:${background}"></span></button>`;
+        const swatches = colored ? `<div class="swatches">${modes ? swatch(on && mode !== 'color', TREE_MULTI, german ? 'Bunt' : 'Multicolor', 'multi') : ''}${TREE_COLORS.map(([hex, de, en]) =>
+            swatch(near(hex), hex, german ? de : en, 'rgb', hex)).join('')}</div>` : '';
+        const effects = (a.effect_list || []).filter(e => e !== 'off');
+        const picker = effects.length && (!modes || mode === 'movie') ? `<select aria-label="${german ? 'Gespeicherte Effekte' : 'Saved effects'}">
+            <option value="" disabled ${effects.includes(a.effect) ? '' : 'selected'}>${german ? 'Gespeicherte Effekte' : 'Saved effects'}</option>
+            ${effects.map(e => `<option value="${esc(e)}" ${on && a.effect === e ? 'selected' : ''}>${esc(e.replace(/^\d+ /, ''))}</option>`).join('')}</select>` : '';
+        return `
+            <button class="head" data-action="more" data-arg="${esc(this.config.entity)}">
+                <span class="title">${esc(this.friendly(this.config.entity, this.config.name))}</span>
+                <span class="level num">${on ? (dimmable ? `${level} %` : this.t.on) : this.t.off}</span>
+            </button>
+            <button class="tree" data-action="toggle" data-arg="${esc(this.config.entity)}" aria-pressed="${on}" aria-label="${esc(this.friendly(this.config.entity, this.config.name))}">
+                <svg viewBox="0 0 200 232" class="${on ? 'lit' : ''}" style="--glow:${(0.12 + 0.25 * level / 100).toFixed(2)}" aria-hidden="true">
+                    <ellipse cx="100" cy="218" rx="72" ry="8" fill="#000" opacity=".18"/>
+                    <rect x="90" y="190" width="20" height="24" rx="3" fill="#8A6248"/>
+                    <path d="M100 96 L168 188 Q134 180 134 194 Q100 184 66 194 Q66 180 32 188 Z" fill="#35604A"/>
+                    <path d="M100 58 L152 140 Q124 132 124 146 Q100 136 76 146 Q76 132 48 140 Z" fill="#41715A"/>
+                    <path d="M100 24 L136 92 Q118 86 116 98 Q100 90 84 98 Q82 86 64 92 Z" fill="#4E8567"/>
+                    <path d="M82 66 Q104 80 124 72 M66 112 Q102 134 138 116 M52 158 Q98 186 152 162" fill="none" stroke="#D4A373" stroke-width="1.5" opacity=".5"/>
+                    <path d="M100 4 L105 17 L119 18 L108 27 L112 40 L100 32 L88 40 L92 27 L81 18 L95 17 Z" fill="${on ? '#F6CB62' : '#8B8476'}"/>
+                    ${bulbs}
+                </svg>
+            </button>
+            ${swatches}${chips}${picker}
+            ${dimmable ? `<label class="muted" style="font-size:11px">${german ? 'Helligkeit' : 'Brightness'}<input type="range" min="1" max="100" value="${level || 50}"></label>` : ''}`;
+    }
+}
+
 const CARDS = [
     ['schiefersand-clock-card', ClockCard, 'Schiefersand Uhr', 'Große Uhr mit Datum und Begrüßung'],
     ['schiefersand-weather-card', WeatherCard, 'Schiefersand Wetter', 'Aktuelles Wetter mit Tagesvorhersage'],
     ['schiefersand-temperature-card', TemperatureCard, 'Schiefersand Temperatur', 'Temperatur groß oder kompakt'],
     ['schiefersand-light-card', LightCard, 'Schiefersand Licht', 'Kachel für eine oder mehrere Lampen'],
+    ['schiefersand-christmas-tree-card', ChristmasTreeCard, 'Schiefersand Weihnachtsbaum', 'Leuchtender Baum mit Farben, Modus und Helligkeit, z. B. für Twinkly'],
     ['schiefersand-gauge-card', GaugeCard, 'Schiefersand Anzeige', 'Halbrunde Anzeige, z. B. für Leistung'],
     ['schiefersand-scene-card', SceneCard, 'Schiefersand Szenen', 'Szenen und Skripte als Kacheln'],
     ['schiefersand-room-card', RoomCard, 'Schiefersand Raum', 'Raum mit Temperatur, Fenstern und Licht'],
@@ -1851,7 +1987,7 @@ const LABELS = {
     large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
-    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert', controls: 'Regler für Helligkeit und Farbe', subtitle: 'Eigene Unterzeile (mit Reglern)', hide_white: 'Warm- und Kaltweiß ausblenden', plain: 'Ohne blaue Hintergrundfarbe', hold_action: 'Langes Drücken', double_tap_action: 'Doppelt tippen',
+    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert', controls: 'Regler für Helligkeit und Farbe', subtitle: 'Eigene Unterzeile (mit Reglern)', hide_white: 'Warm- und Kaltweiß ausblenden', plain: 'Ohne blaue Hintergrundfarbe', hold_action: 'Langes Drücken', mode: 'Modus-Auswahl (leer: automatisch)', double_tap_action: 'Doppelt tippen',
     all_doors: 'Alle Türen (Sammelsensor)', door_fl: 'Tür vorne links', door_fr: 'Tür vorne rechts', door_rl: 'Tür hinten links', door_rr: 'Tür hinten rechts',
     all_windows: 'Alle Fenster (Sammelsensor)', window_fl: 'Fenster vorne links', window_fr: 'Fenster vorne rechts', window_rl: 'Fenster hinten links', window_rr: 'Fenster hinten rechts',
     sunroof: 'Schiebedach', trunk: 'Kofferraum', hood: 'Motorhaube', light: 'Licht',
