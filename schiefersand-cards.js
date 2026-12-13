@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.5';
+const VERSION = '0.7.6';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -211,6 +211,7 @@ class WeatherCard extends SchiefersandCard {
             { name: 'name', selector: { text: {} } },
             { name: 'days', selector: { number: { min: 0, max: 7, mode: 'box' } } },
             { name: 'large', selector: { boolean: {} } },
+            { name: 'plain', selector: { boolean: {} } },
             { name: 'temperature', selector: { entity: { domain: 'sensor' } } },
             { name: 'rain', selector: { entity: { domain: 'sensor' } } },
         ] };
@@ -260,7 +261,9 @@ class WeatherCard extends SchiefersandCard {
             .hero .temp { font-size: 68px; }
             .details { text-align: right; font-size: 12px; opacity: .85; line-height: 1.9; }
             .large .days { border-top: 1px solid rgba(255,255,255,.15); padding-top: 16px; }
-            ${this.config.large ? 'ha-card { min-height: 300px; padding: 24px; }' : ''}`;
+            ${this.config.large ? 'ha-card { min-height: 300px; padding: 24px; }' : ''}
+            ${this.config.plain ? `ha-card { background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color)); }
+            .large .days { border-top-color: var(--divider-color); }` : ''}`;
     }
     render() {
         const weather = this.state(this.config.entity);
@@ -353,7 +356,6 @@ const actionField = (name, fallback) => ({ name, selector: { ui_action: { action
 const SWATCHES = [['#D4A373', 'Warmgold', 'Warm gold'], ['#5B7C99', 'Nordblau', 'Nordic blue'], ['#6B9080', 'Salbei', 'Sage'], ['#9B89B3', 'Lavendel', 'Lavender'], ['#D97757', 'Koralle', 'Coral']];
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const CONTROL_STYLE = `ha-card { position: relative; justify-content: space-between; gap: 12px; cursor: pointer; }
-    ha-card.on { border-color: color-mix(in srgb, var(--schiefersand-sand, #D4A373) 60%, transparent); }
     ha-card > :not(.fill) { position: relative; }
     .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--tint); opacity: .2; pointer-events: none; transition: height .25s; }
     .head { display: flex; align-items: center; gap: 10px; width: 100%; }
@@ -380,6 +382,8 @@ class LightCard extends SchiefersandCard {
             { name: 'name', selector: { text: {} } },
             { name: 'icon', selector: { icon: {} } },
             { name: 'controls', selector: { boolean: {} } },
+            { name: 'subtitle', selector: { text: {} } },
+            { name: 'hide_white', selector: { boolean: {} } },
             actionField('hold_action', 'more-info'),
             actionField('double_tap_action', 'none'),
         ] };
@@ -446,7 +450,7 @@ class LightCard extends SchiefersandCard {
         const levels = lit.map(id => this.state(id).attributes.brightness).filter(Boolean);
         const level = levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length / 2.55) : lit.length ? 100 : 0;
         const dimmable = this.supporting('brightness').length > 0;
-        const white = this.supporting('color_temp'), colored = this.supporting('rgb');
+        const white = this.config.hide_white ? [] : this.supporting('color_temp'), colored = this.supporting('rgb');
         const kelvin = first.color_temp_kelvin;
         const cold = kelvin >= 3500;
         const inColor = colored.length && first.rgb_color && first.color_mode !== 'color_temp';
@@ -461,7 +465,7 @@ class LightCard extends SchiefersandCard {
         return `<div class="fill" style="height:${level}%;--tint:${tint}"></div>
             <button class="head" aria-pressed="${lit.length > 0}">
                 <span class="badge" ${lit.length ? `style="background:${tint};color:#1C2024"` : ''}><ha-icon icon="${esc(this.config.icon || icon(lit.length ? 'lightbulb' : 'lightbulb-off'))}"></ha-icon></span>
-                <span class="grow"><span class="name">${esc(this.friendly(found[0], this.config.name))}</span><span class="muted">${sub || '&nbsp;'}</span></span>
+                <span class="grow"><span class="name">${esc(this.friendly(found[0], this.config.name))}</span><span class="muted">${esc(this.config.subtitle || sub) || '&nbsp;'}</span></span>
                 <span class="level num">${lit.length ? (dimmable ? `${level} %` : this.t.on) : this.t.off}</span>
             </button>
             ${swatches}${whites}
@@ -1847,7 +1851,7 @@ const LABELS = {
     large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
-    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert', controls: 'Regler für Helligkeit und Farbe', hold_action: 'Langes Drücken', double_tap_action: 'Doppelt tippen',
+    graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert', controls: 'Regler für Helligkeit und Farbe', subtitle: 'Eigene Unterzeile (mit Reglern)', hide_white: 'Warm- und Kaltweiß ausblenden', plain: 'Ohne blaue Hintergrundfarbe', hold_action: 'Langes Drücken', double_tap_action: 'Doppelt tippen',
     all_doors: 'Alle Türen (Sammelsensor)', door_fl: 'Tür vorne links', door_fr: 'Tür vorne rechts', door_rl: 'Tür hinten links', door_rr: 'Tür hinten rechts',
     all_windows: 'Alle Fenster (Sammelsensor)', window_fl: 'Fenster vorne links', window_fr: 'Fenster vorne rechts', window_rl: 'Fenster hinten links', window_rr: 'Fenster hinten rechts',
     sunroof: 'Schiebedach', trunk: 'Kofferraum', hood: 'Motorhaube', light: 'Licht',

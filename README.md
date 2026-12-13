@@ -37,6 +37,7 @@ name: Alex          # optional, defaults to the logged-in user
 type: custom:schiefersand-weather-card
 entity: weather.home
 days: 5             # optional
+plain: true         # optional, since 0.7.6: normal card background instead of blue
 ```
 
 ### Temperature
@@ -61,6 +62,9 @@ entities:           # one or more, switched together
 Since 0.7.2 `controls: true` turns the tile into a light control with a brightness slider, warm and
 cool white for lights with color temperature, color dots for RGB lights and a fill that follows the
 brightness. Only what the light supports is shown; tapping the tile switches it.
+
+Since 0.7.6 you can set your own second line with `subtitle: RGB Strip` and hide the warm and cool
+white buttons with `hide_white: true`.
 
 ### Gauge
 
