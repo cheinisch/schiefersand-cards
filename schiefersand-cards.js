@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -787,6 +787,118 @@ class StatusCard extends SchiefersandCard {
                     <span class="state num">${esc(value)}</span>
                 </button>`;
             }).join('')}</div>`;
+    }
+}
+
+// --- Homelab: Kennzahl und Host mit Balken ---
+const MISSING_STATES = ['unavailable', 'unknown', undefined, null, ''];
+
+// Messwert als [Text, Einheit]; Zeitstempel kurz, sonst Anzeige von Home Assistant
+function readout(card, id, digits) {
+    const entity = card.state(id);
+    if (!entity || MISSING_STATES.includes(entity.state)) return ['–', ''];
+    const unit = entity.attributes.unit_of_measurement || '';
+    if (['timestamp', 'date'].includes(entity.attributes.device_class)) {
+        const date = new Date(entity.state);
+        return [Number.isNaN(+date) ? entity.state : date.toLocaleString(card.language, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), ''];
+    }
+    if (digits !== undefined && !Number.isNaN(Number(entity.state))) return [card.number(entity.state, Number(digits)), unit];
+    const shown = card._hass.formatEntityState ? card._hass.formatEntityState(entity) : entity.state + (unit ? ' ' + unit : '');
+    return unit && shown.endsWith(unit) ? [shown.slice(0, -unit.length).trim(), unit] : [shown, ''];
+}
+
+class KpiCard extends SchiefersandCard {
+    static getStubConfig() { return { label: 'Dienste', entities: [] }; }
+    validate(config) {
+        if (!config.label) throw new Error('label fehlt');
+        if (!config.entity && !config.entities?.length) throw new Error('entity oder entities fehlt');
+    }
+    getGridOptions() { return { columns: 9, rows: 'auto', min_columns: 3 }; }
+    watched() { return [this.config.entity, ...(this.config.entities || []), this.config.note_entity].filter(Boolean); }
+    styles() {
+        return `ha-card { justify-content: flex-start; gap: 6px; padding: 18px 20px; }
+            .value { font-size: 24px; font-weight: 600; line-height: 1.15; cursor: pointer; }
+            .unit { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); margin-left: 3px; }
+            .note { font-size: 11px; color: var(--secondary-text-color); }
+            .note.ok { color: var(--success-color); } .note.warn { color: var(--warning-color); }`;
+    }
+    text(id, digits) { return readout(this, id, digits); }
+    render() {
+        const c = this.config;
+        let value, unit = c.unit || '', note = c.note || '', tone = '';
+        if (c.entities) {
+            const want = String(c.state || 'on');
+            const hits = c.entities.filter(id => this.state(id)?.state === want).length, total = c.entities.length;
+            if (c.mode === 'count') {
+                value = String(hits);
+                tone = hits ? 'warn' : 'ok';
+                note = hits ? (c.note_some || '') : (c.note_none || '');
+            } else {
+                value = `${hits} / ${total}`;
+                tone = hits === total ? 'ok' : 'warn';
+                note = hits === total ? (c.note_all || '') : `${total - hits} ${c.note_missing || 'nicht online'}`;
+            }
+        } else {
+            const [text, own] = this.text(c.entity, c.digits);
+            value = text;
+            unit = unit || own;
+            if (c.note_entity) note = this.text(c.note_entity)[0];
+        }
+        return `<div class="title">${esc(c.label)}</div>
+            <div class="value num" ${c.entity ? `data-action="more" data-arg="${esc(c.entity)}"` : ''}>${esc(value)}<span class="unit">${esc(unit)}</span></div>
+            ${note ? `<div class="note ${tone}">${esc(note)}</div>` : ''}`;
+    }
+}
+
+class HostCard extends SchiefersandCard {
+    static getStubConfig() { return { name: 'Server', meters: [] }; }
+    validate(config) { if (!config.name) throw new Error('name fehlt'); }
+    getGridOptions() { return { columns: 9, rows: 'auto', min_columns: 3 }; }
+    watched() { return [this.config.status, ...(this.config.meters || []).map(m => m.entity), ...(this.config.foot || []).map(f => f.entity)].filter(Boolean); }
+    styles() {
+        return `ha-card { justify-content: flex-start; gap: 12px; padding: 18px 20px; }
+            .sub { font-size: 11px; color: var(--secondary-text-color); }
+            .pill { margin-left: auto; font-size: 11px; font-weight: 500; padding: 2px 9px; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--success-color) 16%, transparent); color: var(--success-color); }
+            .pill.off { background: color-mix(in srgb, var(--error-color) 16%, transparent); color: var(--error-color); }
+            .pill.none { background: var(--secondary-background-color); color: var(--secondary-text-color); }
+            .meter { cursor: pointer; }
+            .meter .line { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; color: var(--secondary-text-color); }
+            .meter .line b { color: var(--primary-text-color); font-weight: 600; }
+            .bar { height: 6px; border-radius: 999px; background: var(--secondary-background-color); overflow: hidden; }
+            .bar i { display: block; height: 100%; border-radius: 999px; }
+            .foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--divider-color); font-size: 11px; color: var(--secondary-text-color); }`;
+    }
+    meter(m) {
+        const entity = this.state(m.entity);
+        const raw = entity && !MISSING_STATES.includes(entity.state) ? Number(entity.state) : NaN;
+        const max = Number(m.max) || 100;
+        const share = Number.isNaN(raw) ? 0 : Math.max(0, Math.min(100, raw / max * 100));
+        const color = share >= (m.bad ?? 90) ? 'var(--error-color)' : share >= (m.warn ?? 75) ? 'var(--warning-color)' : 'var(--primary-color)';
+        const unit = m.unit ?? entity?.attributes.unit_of_measurement ?? '%';
+        const shown = Number.isNaN(raw) ? '–' : `${this.number(raw, m.digits ?? 0)} ${unit}`.trim();
+        return `<div class="meter" data-action="more" data-arg="${esc(m.entity)}">
+            <div class="line"><span>${esc(m.name || this.friendly(m.entity))}</span><b class="num">${esc(shown)}</b></div>
+            <div class="bar"><i style="width:${share}%;background:${color}"></i></div></div>`;
+    }
+    render() {
+        const c = this.config;
+        const status = this.state(c.status);
+        const online = status && ['on', 'online', 'running', 'home', 'connected'].includes(status.state);
+        const pill = !c.status ? '' : !status || MISSING_STATES.includes(status.state)
+            ? '<span class="pill none">–</span>'
+            : `<span class="pill ${online ? '' : 'off'}">${online ? 'Online' : 'Offline'}</span>`;
+        const foot = (c.foot || []).map(f => {
+            if (f.text) return f.text;
+            const [text, unit] = readout(this, f.entity, f.digits);
+            return `${f.name ? f.name + ' ' : ''}${text}${unit ? ' ' + unit : ''}`;
+        }).join(' · ');
+        return `<div class="row">
+                <div class="badge"><ha-icon icon="${esc(c.icon || 'mdi:server')}"></ha-icon></div>
+                <div class="grow"><div class="name">${esc(c.name)}</div>${c.detail ? `<div class="sub">${esc(c.detail)}</div>` : ''}</div>
+                ${pill}
+            </div>
+            ${(c.meters || []).map(m => this.meter(m)).join('')}
+            ${foot ? `<div class="foot">${esc(foot)}</div>` : ''}`;
     }
 }
 
@@ -2355,6 +2467,8 @@ const CARDS = [
     ['schiefersand-vehicle-service-card', VehicleServiceCard, 'Schiefersand Wartung', 'Ölservice, Inspektion, AdBlue und Kilometerstand'],
     ['schiefersand-trip-card', TripCard, 'Schiefersand Fahrt', 'Strecke, Fahrzeit, Tempo und Verbrauch'],
     ['schiefersand-actions-card', ActionsCard, 'Schiefersand Steuerung', 'Tasten, z. B. Blinken und Hupen'],
+    ['schiefersand-kpi-card', KpiCard, 'Schiefersand Kennzahl', 'Kennzahl oder Zähler über mehrere Entitäten, z. B. für das Homelab'],
+    ['schiefersand-host-card', HostCard, 'Schiefersand Host', 'Server, NAS oder Router mit Status, Balkenanzeigen und Fußzeile'],
     ['schiefersand-status-card', StatusCard, 'Schiefersand Status', 'Liste für Haus, Sicherheit oder Homelab'],
     ['schiefersand-layout-card', LayoutCard, 'Schiefersand Layout', 'Seitenleiste, Kopfzeile und Spalten für eine Panel-Ansicht'],
     ['schiefersand-grid-card', GridCard, 'Schiefersand Raster', 'Karten nebeneinander'],

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.1
+
+### Added
+- **KPI card** (`schiefersand-kpi-card`): one figure with a label and a note, for the top row of a homelab page.
+  - `entity` shows a sensor value (`digits` rounds it; timestamp sensors show day, month and time), `note` or `note_entity` adds the line below.
+  - `entities` counts how many are in `state` (default `on`) and shows `3 / 14`. With `mode: count` it shows only the number, for example open updates, with `note_some` and `note_none` as the notes.
+  - Orange when something is missing, green when all are fine. Tapping a single sensor opens its details.
+- **Host card** (`schiefersand-host-card`): a server, NAS or router with a round icon, name, `detail` and an optional `status` pill (Online or Offline).
+  - `meters` draw a bar per sensor (`name`, `entity`, optional `max`, `unit`, `digits`, `warn` and `bad` in percent; defaults 75 and 90). The bar turns orange and then red.
+  - `foot` is one line below, joined with dots: entries with `entity` and `name`, or fixed `text`.
+- Both cards are 9 columns wide by default (four per row in a sections view) and are available in the card picker. They have no visual editor yet; use YAML.
+
 ## 0.8.0
 
 ### Added

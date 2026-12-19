@@ -237,6 +237,46 @@ entities:
     warn: ["failed"]             # optional: states that are highlighted in orange
 ```
 
+### Homelab
+
+```yaml
+type: custom:schiefersand-kpi-card
+label: Services
+entities:                        # counts entities that are "on"
+  - binary_sensor.immich_status
+  - binary_sensor.nextcloud_status
+```
+
+```yaml
+type: custom:schiefersand-kpi-card
+label: Updates
+entities: [update.core, update.os]
+state: "on"
+mode: count                      # shows 2 instead of 2 / 2
+note_some: available
+note_none: Up to date
+```
+
+```yaml
+type: custom:schiefersand-host-card
+name: PVE 01
+detail: Proxmox
+icon: sand:server
+status: binary_sensor.pve01_status      # optional, Online or Offline
+meters:
+  - name: CPU
+    entity: sensor.pve01_cpu
+  - name: Memory
+    entity: sensor.pve01_ram
+    warn: 80                             # optional, percent for orange (default 75)
+foot:
+  - entity: sensor.pve01_uptime
+    name: Uptime
+  - text: Rack 1
+```
+
+Since 0.8.1. Both cards are 9 columns wide by default and have no visual editor yet.
+
 Since 0.7.3 every card has a visual editor, including scene, status, agenda, house and sidebar card.
 
 Since 0.7.4 the grid card accepts `template` (CSS grid columns such as `226px 344px minmax(0,1fr)`) for wide screens; below `min_template` pixels (default 1800) the cards wrap.
