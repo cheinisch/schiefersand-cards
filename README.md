@@ -239,6 +239,22 @@ entities:
     warn: ["failed"]             # optional: states that are highlighted in orange
 ```
 
+### Statistics
+
+```yaml
+type: custom:schiefersand-stats-card
+title: Motion · 24 hours
+hours_to_show: 24                # optional, default 24
+entities:
+  - entity: binary_sensor.garage_motion      # binary sensors count how often they turned on
+    name: Garage
+  - entity: binary_sensor.front_motion
+    name: Front wall
+    color: "#D4A373"                         # optional
+```
+
+Since 0.9.0. 18 columns wide by default, no visual editor yet. Other sensors (for example temperature) show the current value and the average per period; set `mode: count` or `mode: value` on an entry to choose.
+
 ### Homelab
 
 ```yaml

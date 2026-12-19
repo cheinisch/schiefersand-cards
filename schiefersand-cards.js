@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.8.1';
+const VERSION = '0.9.0';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -899,6 +899,179 @@ class HostCard extends SchiefersandCard {
             </div>
             ${(c.meters || []).map(m => this.meter(m)).join('')}
             ${foot ? `<div class="foot">${esc(foot)}</div>` : ''}`;
+    }
+}
+
+// --- Statistik: Zähler und Verlauf über Stunden ---
+const STATS_COLORS = ['var(--primary-color)', 'var(--schiefersand-sand, #D4A373)', '#6B9080', '#9B89B3', '#C2702E'];
+const STATS_TEXTS = {
+    de: { events: 'Ereignisse', event: 'Ereignis', table: 'Werte als Tabelle', none: 'Keine Verlaufsdaten', loading: 'Lade Verlauf …', time: 'Zeit' },
+    en: { events: 'events', event: 'event', table: 'Values as table', none: 'No history data', loading: 'Loading history …', time: 'Time' },
+};
+
+class StatsCard extends SchiefersandCard {
+    static getStubConfig(hass) { return { title: 'Bewegung · 24 Stunden', entities: Object.keys(hass.states).filter(id => id.startsWith('binary_sensor.')).slice(0, 2), hours_to_show: 24 }; }
+    validate(config) { if (!config.entities?.length) throw new Error('entities fehlt'); }
+    getGridOptions() { return { columns: 18, rows: 'auto', min_columns: 6 }; }
+    getCardSize() { return 5; }
+    watched() { return this.config.entities.map(i => entry(i).entity); }
+    extraSignature() { return this._rev || 0; }
+    get s() { return STATS_TEXTS[this.language.startsWith('de') ? 'de' : 'en']; }
+    get hours() { return Math.max(1, Number(this.config.hours_to_show) || 24); }
+    get bucket() { return Math.max(5, Number(this.config.bucket) || (this.hours <= 24 ? 60 : this.hours <= 72 ? 180 : 720)); }
+    // Binärsensoren zählen, wie oft sie angehen; alle anderen zeigen den Mittelwert je Zeitraum
+    isCount(item) { return item.mode ? item.mode === 'count' : /^(binary_sensor|input_boolean|switch|event)\./.test(item.entity); }
+    colorOf(item, index) { return item.color || STATS_COLORS[index % STATS_COLORS.length]; }
+
+    update() {
+        super.update();
+        this.load();
+    }
+    connectedCallback() {
+        if (this._watch) return;
+        this._watch = new ResizeObserver(() => this.paint());
+        this._watch.observe(this);
+    }
+    disconnectedCallback() { this._watch?.disconnect(); this._watch = null; }
+
+    async load() {
+        if (!this.config || !this._hass || this._loading) return;
+        const key = this.watched().map(id => { const e = this.state(id); return e ? e.state + e.last_changed : '-'; }).join('|');
+        const age = Date.now() - (this._loadedAt || 0);
+        const stale = age > (Number(this.config.refresh) || 5) * 60000;
+        if (this._loadedAt && !stale && !(key !== this._key && age > 30000)) return;
+        this._loading = true;
+        this._key = key;
+        const end = new Date();
+        const start = new Date(end.getTime() - this.hours * 3600000);
+        try {
+            const result = await this._hass.callWS({ type: 'history/history_during_period', start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: this.watched(), minimal_response: true, no_attributes: true, significant_changes_only: false });
+            this._series = this.bucketize(result, start.getTime(), end.getTime());
+            this._failed = false;
+        } catch (error) {
+            this._failed = true;
+        }
+        this._loading = false;
+        this._loadedAt = Date.now();
+        this._rev = (this._rev || 0) + 1;
+        this.update();
+    }
+
+    // Verlaufseinträge in gleich lange Zeiträume einsortieren
+    bucketize(result, from, to) {
+        const size = this.bucket * 60000;
+        const count = Math.max(1, Math.ceil((to - from) / size));
+        const time = e => { const v = e.lu ?? e.lc ?? e.last_updated ?? e.last_changed; return typeof v === 'number' ? v * 1000 : new Date(v).getTime(); };
+        return this.config.entities.map(entry).map(item => {
+            const rows = (result[item.entity] || []).map(e => ({ s: e.s ?? e.state, t: time(e) })).filter(e => !Number.isNaN(e.t)).sort((a, b) => a.t - b.t);
+            const values = new Array(count).fill(0);
+            if (this.isCount(item)) {
+                const want = String(item.state || 'on');
+                rows.forEach((row, i) => {
+                    if (i === 0 || row.s !== want || rows[i - 1].s === want) return;
+                    const slot = Math.min(count - 1, Math.floor((row.t - from) / size));
+                    if (slot >= 0) values[slot] += 1;
+                });
+            } else {
+                const sums = new Array(count).fill(0), n = new Array(count).fill(0);
+                rows.forEach(row => {
+                    const v = Number(row.s), slot = Math.min(count - 1, Math.floor((row.t - from) / size));
+                    if (!Number.isNaN(v) && slot >= 0) { sums[slot] += v; n[slot] += 1; }
+                });
+                let last = null;
+                for (let i = 0; i < count; i++) { values[i] = n[i] ? sums[i] / n[i] : last; if (values[i] !== null) last = values[i]; }
+                const first = values.find(v => v !== null) ?? 0;
+                for (let i = 0; i < count; i++) if (values[i] === null) values[i] = first;
+            }
+            return { item, values, total: values.reduce((a, b) => a + b, 0) };
+        }).map(series => ({ ...series, from, size }));
+    }
+
+    styles() {
+        return `ha-card { justify-content: flex-start; gap: 14px; padding: 18px 20px; }
+            .head { display: flex; flex-wrap: wrap; gap: 6px 26px; }
+            .stat { min-width: 0; cursor: pointer; }
+            .big { font-size: 30px; font-weight: 300; line-height: 1.1; }
+            .big small { font-size: 14px; font-weight: 400; color: var(--secondary-text-color); margin-left: 5px; }
+            .key { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--secondary-text-color); margin-top: 2px; }
+            .key i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+            .chart { position: relative; min-height: 150px; touch-action: pan-y; }
+            .chart svg { display: block; }
+            .tip { position: absolute; top: 0; pointer-events: none; padding: 6px 10px; border-radius: 10px; font-size: 12px; white-space: nowrap; background: var(--primary-text-color); color: var(--card-background-color); }
+            .tip[hidden] { display: none; }
+            details { font-size: 13px; color: var(--secondary-text-color); }
+            summary { cursor: pointer; }
+            table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+            th, td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--divider-color); font-variant-numeric: tabular-nums; }
+            th:first-child, td:first-child { text-align: left; }`;
+    }
+
+    stamp(ms) {
+        const date = new Date(ms);
+        return this.hours > 48 ? date.toLocaleDateString(this.language, { day: '2-digit', month: '2-digit' }) : date.toLocaleTimeString(this.language, { hour: '2-digit', minute: '2-digit' });
+    }
+    // runde Obergrenze für die Achse (1, 2, 4, 6, 8, 10, 20 …)
+    niceMax(max) {
+        if (max <= 4) return 4;
+        const step = Math.pow(10, Math.floor(Math.log10(max / 3)));
+        return Math.ceil(max / (step * 3)) * step * 3 || 4;
+    }
+    head(series, index) {
+        const { item, total } = series;
+        const color = this.colorOf(item, index);
+        let big;
+        if (this.isCount(item)) {
+            big = `${total}<small>${esc(item.unit || (total === 1 ? this.s.event : this.s.events))}</small>`;
+        } else {
+            const [text, unit] = readout(this, item.entity, item.digits ?? 1);
+            big = `${esc(text)}<small>${esc(item.unit || unit)}</small>`;
+        }
+        return `<div class="stat" data-action="more" data-arg="${esc(item.entity)}"><div class="big num">${big}</div><div class="key"><i style="background:${color}"></i>${esc(this.friendly(item.entity, item.name))}</div></div>`;
+    }
+    render() {
+        const series = this._series;
+        const title = this.config.title ? `<div class="title">${esc(this.config.title)}</div>` : '';
+        if (!series) return `${title}<div class="muted">${esc(this._failed ? this.s.none : this.s.loading)}</div>`;
+        const slots = series[0].values.length;
+        const rows = Array.from({ length: slots }, (_, i) => `<tr><td>${esc(this.stamp(series[0].from + i * series[0].size))}</td>${series.map(s => `<td class="num">${esc(this.number(s.values[i], this.isCount(s.item) ? 0 : (s.item.digits ?? 1)))}</td>`).join('')}</tr>`).join('');
+        return `${title}
+            <div class="head">${series.map((s, i) => this.head(s, i)).join('')}</div>
+            <div class="chart"></div>
+            <details><summary>${esc(this.s.table)}</summary><table><thead><tr><th>${esc(this.s.time)}</th>${series.map(s => `<th>${esc(this.friendly(s.item.entity, s.item.name))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></details>`;
+    }
+    draw() {
+        super.draw();
+        this.paint();
+    }
+
+    // Diagramm in der echten Breite zeichnen, damit die Schrift nicht skaliert wird
+    paint() {
+        const box = this.shadowRoot?.querySelector('.chart');
+        const series = this._series;
+        if (!box || !series) return;
+        const width = box.clientWidth || 320, height = 150;
+        const left = 28, right = 8, top = 8, bottom = 22;
+        const slots = series[0].values.length;
+        const max = this.niceMax(Math.max(...series.flatMap(s => s.values), 0));
+        const x = i => left + (slots === 1 ? 0 : i * (width - left - right) / (slots - 1));
+        const y = v => top + (1 - v / max) * (height - top - bottom);
+        const grid = [0, 1, 2, 3].map(k => { const v = max * k / 3; return `<line x1="${left}" x2="${width - right}" y1="${y(v)}" y2="${y(v)}" stroke="var(--divider-color)"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--secondary-text-color)">${esc(this.number(v, v % 1 ? 1 : 0))}</text>`; }).join('');
+        const every = Math.max(1, Math.round(slots / Math.max(2, Math.floor((width - left) / 64))));
+        const labels = Array.from({ length: slots }, (_, i) => i).filter(i => i % every === 0).map(i => `<text x="${x(i)}" y="${height - 4}" text-anchor="${i === 0 ? 'start' : 'middle'}" font-size="11" fill="var(--secondary-text-color)">${esc(this.stamp(series[0].from + i * series[0].size))}</text>`).join('');
+        const lines = series.map((s, k) => `<polyline fill="none" stroke="${this.colorOf(s.item, k)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${s.values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('');
+        box.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(this.config.title || '')}">${grid}${labels}${lines}<g class="mark" visibility="hidden"><line y1="${top}" y2="${height - bottom}" stroke="var(--secondary-text-color)" stroke-dasharray="3 3"/></g></svg><div class="tip" hidden></div>`;
+        const mark = box.querySelector('.mark'), tip = box.querySelector('.tip');
+        const move = event => {
+            const rect = box.getBoundingClientRect();
+            const i = Math.max(0, Math.min(slots - 1, Math.round((event.clientX - rect.left - left) / ((width - left - right) / Math.max(1, slots - 1)))));
+            mark.setAttribute('visibility', 'visible');
+            mark.firstChild.setAttribute('x1', x(i)); mark.firstChild.setAttribute('x2', x(i));
+            tip.hidden = false;
+            tip.textContent = `${this.stamp(series[0].from + i * series[0].size)} · ${series.map(s => `${this.friendly(s.item.entity, s.item.name)} ${this.number(s.values[i], this.isCount(s.item) ? 0 : (s.item.digits ?? 1))}`).join(' · ')}`;
+            tip.style.left = Math.max(0, Math.min(width - tip.offsetWidth, x(i) - tip.offsetWidth / 2)) + 'px';
+        };
+        box.onpointermove = move;
+        box.onpointerleave = () => { mark.setAttribute('visibility', 'hidden'); tip.hidden = true; };
     }
 }
 
@@ -2468,6 +2641,7 @@ const CARDS = [
     ['schiefersand-trip-card', TripCard, 'Schiefersand Fahrt', 'Strecke, Fahrzeit, Tempo und Verbrauch'],
     ['schiefersand-actions-card', ActionsCard, 'Schiefersand Steuerung', 'Tasten, z. B. Blinken und Hupen'],
     ['schiefersand-kpi-card', KpiCard, 'Schiefersand Kennzahl', 'Kennzahl oder Zähler über mehrere Entitäten, z. B. für das Homelab'],
+    ['schiefersand-stats-card', StatsCard, 'Schiefersand Statistik', 'Zähler und Verlauf über Stunden, z. B. Bewegungen in 24 Stunden'],
     ['schiefersand-host-card', HostCard, 'Schiefersand Host', 'Server, NAS oder Router mit Status, Balkenanzeigen und Fußzeile'],
     ['schiefersand-status-card', StatusCard, 'Schiefersand Status', 'Liste für Haus, Sicherheit oder Homelab'],
     ['schiefersand-layout-card', LayoutCard, 'Schiefersand Layout', 'Seitenleiste, Kopfzeile und Spalten für eine Panel-Ansicht'],

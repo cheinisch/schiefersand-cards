@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+- **Stats card** (`schiefersand-stats-card`): a count per entity and a line chart over the last hours, for example motion events in 24 hours.
+  - `entities` takes entity IDs or entries with `entity`, `name`, `color`, `unit`, `digits`. Binary sensors, switches and events count how often they turned `on` (`state` changes that); every other sensor shows its average per period and the current value.
+  - `mode: count` or `mode: value` on an entry overrides that choice.
+  - `hours_to_show` (default 24) sets the time span; `bucket` sets the period in minutes (default 60 up to 24 hours, then 180 and 720).
+  - Touch or hover shows the values of one period. A closed "Values as table" section lists the same numbers for screen readers.
+  - The history comes from Home Assistant (`history/history_during_period`) and is reloaded every `refresh` minutes (default 5), or sooner after an entity changed.
+  - 18 columns wide by default; no visual editor, use YAML.
+
 ## 0.8.1
 
 ### Added
