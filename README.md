@@ -66,6 +66,19 @@ brightness. Only what the light supports is shown; tapping the tile switches it.
 Since 0.7.6 you can set your own second line with `subtitle: RGB Strip` and hide the warm and cool
 white buttons with `hide_white: true`.
 
+### TV
+
+```yaml
+type: custom:schiefersand-tv-card
+entity: media_player.android_tv    # or remote.*, switch.*, input_boolean.*
+name: Android TV                   # optional
+room: Living room                  # optional, shown in front of the state
+icon: sand:tv                      # optional
+```
+
+Since 0.7.8. A tile with a power button for a TV such as Android TV. The button switches the device on or
+off, tapping the rest of the tile opens the details. `standby` counts as off.
+
 ### Christmas tree
 
 ```yaml

@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.7';
+const VERSION = '0.7.8';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -21,7 +21,7 @@ const MDI = {
     'cloud-snow': 'mdi:weather-snowy', 'cloud-lightning': 'mdi:weather-lightning', 'cloud-sun': 'mdi:weather-partly-cloudy',
     'cloud-rain': 'mdi:weather-pouring', 'cloud-drizzle': 'mdi:weather-rainy', sun: 'mdi:weather-sunny', wind: 'mdi:weather-windy',
     lightbulb: 'mdi:lightbulb', 'lightbulb-off': 'mdi:lightbulb-off-outline', thermometer: 'mdi:thermometer', home: 'mdi:home-outline',
-    car: 'mdi:car', lock: 'mdi:lock', unlock: 'mdi:lock-open-variant', sparkles: 'mdi:creation', 'app-window': 'mdi:window-closed',
+    tv: 'mdi:television', power: 'mdi:power', car: 'mdi:car', lock: 'mdi:lock', unlock: 'mdi:lock-open-variant', sparkles: 'mdi:creation', 'app-window': 'mdi:window-closed',
 };
 
 const icon = name => (window.customIcons && window.customIcons.sand ? 'sand:' + name : MDI[name] || 'mdi:circle-outline');
@@ -1819,6 +1819,62 @@ class ActionsCard extends SchiefersandCard {
     }
 }
 
+// --- Fernseher ein- und ausschalten, z. B. Android TV ---
+class TvCard extends SchiefersandCard {
+    static getStubConfig(hass) { return { entity: Object.keys(hass.states).find(id => id.startsWith('media_player.')) || '' }; }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'entity', required: true, selector: { entity: { domain: ['media_player', 'remote', 'switch', 'input_boolean'] } } },
+            { name: 'name', selector: { text: {} } },
+            { name: 'room', selector: { text: {} } },
+            { name: 'icon', selector: { icon: {} } },
+        ] };
+    }
+    validate(config) { if (!config.entity) throw new Error('entity fehlt'); }
+    watched() { return [this.config.entity]; }
+    getCardSize() { return 1; }
+    styles() {
+        return `ha-card { padding: 16px 16px 16px 18px; }
+            .tv { display: flex; align-items: center; gap: 16px; }
+            .info { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; }
+            .badge { width: 52px; height: 52px; border-radius: 16px; --mdc-icon-size: 28px; }
+            .badge.on { color: #1C2024; }
+            .text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+            .text .name { font-size: 16px; font-weight: 600; }
+            .power { width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--secondary-text-color); color: var(--primary-text-color); --mdc-icon-size: 24px; }
+            .power.on { background: var(--schiefersand-sand, #D4A373); border-color: var(--schiefersand-sand, #D4A373); color: #1C2024; }
+            .power:disabled { opacity: .4; cursor: default; }`;
+    }
+    isOn(entity) { return !['off', 'standby', 'unavailable', 'unknown'].includes(entity.state); }
+    render() {
+        const entity = this.state(this.config.entity);
+        if (!entity) return this.missing(this.config.entity);
+        const german = this.language.startsWith('de');
+        const dead = entity.state === 'unavailable';
+        const on = !dead && this.isOn(entity);
+        const status = dead ? (german ? 'nicht verfügbar' : 'unavailable') : on ? this.t.on : this.t.off;
+        const line = [this.config.room, status].filter(Boolean).join(' · ');
+        const label = german ? 'Fernseher ein- oder ausschalten' : 'Switch the TV on or off';
+        return `<div class="tv">
+            <button class="info" data-action="more" data-arg="${esc(this.config.entity)}">
+                <span class="badge ${on ? 'on' : ''}"><ha-icon icon="${esc(this.config.icon || icon('tv'))}"></ha-icon></span>
+                <span class="text"><span class="name">${esc(this.friendly(this.config.entity, this.config.name))}</span><span class="muted">${esc(line)}</span></span>
+            </button>
+            <button class="power ${on ? 'on' : ''}" data-action="power" aria-pressed="${on}" aria-label="${label}" title="${label}" ${dead ? 'disabled' : ''}>
+                <ha-icon icon="${icon('power')}"></ha-icon>
+            </button>
+        </div>`;
+    }
+    action(type, arg) {
+        if (type !== 'power') return super.action(type, arg);
+        const id = this.config.entity, entity = this.state(id);
+        if (!entity) return;
+        const domain = id.split('.')[0];
+        const service = this.isOn(entity) ? 'turn_off' : 'turn_on';
+        this._hass.callService(['media_player', 'remote'].includes(domain) ? domain : 'homeassistant', service, { entity_id: id });
+    }
+}
+
 // --- Weihnachtsbaum, z. B. für Twinkly ---
 const TREE_COLORS = [['#E5564A', 'Rot', 'Red'], ['#4CAF70', 'Grün', 'Green'], ['#F0C05A', 'Gold', 'Gold'], ['#5B93D6', 'Blau', 'Blue'], ['#FFD9A0', 'Warmweiß', 'Warm white']];
 const TREE_MODES = { color: ['Farbe', 'Color'], demo: ['Demo', 'Demo'], effect: ['Effekt', 'Effect'], movie: ['Film', 'Movie'], playlist: ['Playlist', 'Playlist'], rt: ['Echtzeit', 'Real time'] };
@@ -1959,6 +2015,7 @@ const CARDS = [
     ['schiefersand-weather-card', WeatherCard, 'Schiefersand Wetter', 'Aktuelles Wetter mit Tagesvorhersage'],
     ['schiefersand-temperature-card', TemperatureCard, 'Schiefersand Temperatur', 'Temperatur groß oder kompakt'],
     ['schiefersand-light-card', LightCard, 'Schiefersand Licht', 'Kachel für eine oder mehrere Lampen'],
+    ['schiefersand-tv-card', TvCard, 'Schiefersand Fernseher', 'Fernseher, z. B. Android TV, ein- und ausschalten'],
     ['schiefersand-christmas-tree-card', ChristmasTreeCard, 'Schiefersand Weihnachtsbaum', 'Leuchtender Baum mit Farben, Modus und Helligkeit, z. B. für Twinkly'],
     ['schiefersand-gauge-card', GaugeCard, 'Schiefersand Anzeige', 'Halbrunde Anzeige, z. B. für Leistung'],
     ['schiefersand-scene-card', SceneCard, 'Schiefersand Szenen', 'Szenen und Skripte als Kacheln'],
@@ -1983,7 +2040,7 @@ const CARDS = [
 
 // Deutsche Feldnamen in den Formularen
 const LABELS = {
-    greeting: 'Begrüßung anzeigen', name: 'Name', title: 'Titel', entity: 'Entität', entities: 'Entitäten', days: 'Vorschau (Tage)',
+    room: 'Raum (Zusatz in der Unterzeile)', greeting: 'Begrüßung anzeigen', name: 'Name', title: 'Titel', entity: 'Entität', entities: 'Entitäten', days: 'Vorschau (Tage)',
     large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
