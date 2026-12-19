@@ -1,0 +1,46 @@
+# Eine Seite für Kameras. Entitäten sind Platzhalter.
+views:
+  - title: Kameras
+    path: kameras
+    type: sections
+    max_columns: 3
+    sections:
+      - cards:
+          - type: custom:schiefersand-camera-card
+            entity: camera.hofeinfahrt
+            name: Hofeinfahrt
+            room: Außen
+            motion: binary_sensor.hofeinfahrt_bewegung
+            navigation_path: aufnahmen
+          - type: custom:schiefersand-camera-card
+            entity: camera.haustuer
+            name: Haustür
+            doorbell: event.haustuer_klingel
+            actions:
+              - name: Tür öffnen
+                icon: sand:unlock
+                tap_action:
+                  action: perform-action
+                  perform_action: lock.unlock
+                  target: { entity_id: lock.haustuer }
+      - cards:
+          - type: custom:schiefersand-camera-card
+            entity: camera.garten
+            name: Garten
+            live: true
+            aspect_ratio: "4:3"
+            actions:
+              - name: Flutlicht
+                icon: sand:spotlight
+                tap_action: { action: toggle, entity: light.flutlicht }
+          - type: custom:schiefersand-camera-card
+            entity: camera.garage
+            name: Garage
+      - cards:
+          - type: custom:schiefersand-status-card
+            title: Kameras
+            entities:
+              - { entity: camera.hofeinfahrt, name: Hofeinfahrt }
+              - { entity: camera.haustuer, name: Haustür }
+              - { entity: camera.garten, name: Garten }
+              - { entity: camera.garage, name: Garage }

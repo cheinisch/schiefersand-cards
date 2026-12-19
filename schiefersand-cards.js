@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.9';
+const VERSION = '0.8.0';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -22,6 +22,7 @@ const MDI = {
     'cloud-rain': 'mdi:weather-pouring', 'cloud-drizzle': 'mdi:weather-rainy', sun: 'mdi:weather-sunny', wind: 'mdi:weather-windy',
     lightbulb: 'mdi:lightbulb', 'lightbulb-off': 'mdi:lightbulb-off-outline', thermometer: 'mdi:thermometer', home: 'mdi:home-outline',
     tv: 'mdi:television', power: 'mdi:power', car: 'mdi:car', lock: 'mdi:lock', unlock: 'mdi:lock-open-variant', sparkles: 'mdi:creation', 'app-window': 'mdi:window-closed',
+    camera: 'mdi:camera-outline', maximize: 'mdi:fullscreen', play: 'mdi:play', clock: 'mdi:history',
 };
 
 const icon = name => (window.customIcons && window.customIcons.sand ? 'sand:' + name : MDI[name] || 'mdi:circle-outline');
@@ -2179,12 +2180,171 @@ class ChristmasTreeCard extends SchiefersandCard {
     }
 }
 
+// --- Kamera mit Standbild oder Live-Bild, Bewegung und Klingel ---
+const CAMERA_OFFLINE = '<path d="M12 20h.01M8.5 16.4a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 4.2-2.5M22 8.8A15 15 0 0 0 10 5.1M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-2.9-2.1M2 2l20 20"/>';
+
+class CameraCard extends SchiefersandCard {
+    static getStubConfig(hass) { return { entity: Object.keys(hass.states).find(id => id.startsWith('camera.')) || '' }; }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'entity', required: true, selector: { entity: { domain: 'camera' } } },
+            { name: 'name', selector: { text: {} } },
+            { name: 'room', selector: { text: {} } },
+            { name: 'motion', selector: { entity: { domain: ['binary_sensor', 'input_boolean'] } } },
+            { name: 'doorbell', selector: { entity: { domain: ['binary_sensor', 'input_boolean', 'event'] } } },
+            { name: 'live', selector: { boolean: {} } },
+            { name: 'aspect_ratio', selector: { select: { options: ['16:9', '4:3', '1:1'] } } },
+            { name: 'refresh', selector: { number: { min: 2, max: 60, mode: 'box', unit_of_measurement: 's' } } },
+            { name: 'navigation_path', selector: { navigation: {} } },
+            { name: 'actions', selector: { object: {} } },
+        ] };
+    }
+    validate(config) { if (!config.entity) throw new Error('entity fehlt (camera.…)'); }
+    watched() { return [this.config.entity, this.config.motion, this.config.doorbell].filter(Boolean); }
+    extraSignature() { return `${this.live}|${this.active(this.config.motion)}|${this.active(this.config.doorbell)}`; }
+    getCardSize() { return 5; }
+    get live() { return this._live ?? Boolean(this.config.live); }
+    connectedCallback() {
+        this._signature = null;
+        if (!this._timer) this._timer = setInterval(() => this.tick(), 1000);
+        if (this._hass && this.config) this.update();
+    }
+    disconnectedCallback() {
+        clearInterval(this._timer);
+        this._timer = null;
+    }
+    styles() {
+        const sand = 'var(--schiefersand-sand, #D4A373)';
+        const ratio = /^\d+:\d+$/.test(this.config.aspect_ratio || '') ? this.config.aspect_ratio.replace(':', ' / ') : '16 / 9';
+        return `[hidden] { display: none !important; }
+            ha-card { justify-content: flex-start; }
+            ha-card.on { border-color: ${sand}; background: color-mix(in srgb, ${sand} 18%, var(--ha-card-background, var(--card-background-color))); }
+            .head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+            .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+            .text > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .pill { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 2px 10px; border-radius: 99px; background: var(--secondary-background-color); font-size: 11px; font-weight: 600; white-space: nowrap; }
+            .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--error-color); }
+            .pill.ring { background: ${sand}; color: #1C2024; }
+            .pill.err { background: var(--error-color); color: #fff; }
+            .feed { position: relative; display: block; width: 100%; aspect-ratio: ${ratio}; padding: 0; border-radius: 16px; overflow: hidden; background: #111315; }
+            .feed img, .feed ha-camera-stream { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+            .feed.off { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #B9C1CA; font-size: 13px; font-weight: 500; cursor: default; }
+            .feed.off svg { width: 36px; height: 36px; }
+            .tag { position: absolute; left: 12px; bottom: 12px; padding: 5px 10px; border-radius: 99px; background: rgba(17, 19, 21, .74); color: #fff; font-size: 11px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+            .buttons { display: grid; gap: 8px; }
+            .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 72px; padding: 14px 8px; border-radius: 16px; background: var(--secondary-background-color); font-size: 13px; font-weight: 500; text-align: center; --mdc-icon-size: 22px; }
+            .btn ha-icon { color: var(--primary-color); }
+            .btn:disabled { opacity: .4; cursor: default; }`;
+    }
+    // Bei Klingel-Ereignissen zählt nur ein frischer Zeitstempel, sonst der Zustand "an"
+    active(id) {
+        const entity = this.state(id);
+        if (!entity) return false;
+        if (id.startsWith('event.')) {
+            const time = new Date(entity.state).getTime();
+            return Number.isFinite(time) && Date.now() - time < 30000;
+        }
+        return entity.state === 'on';
+    }
+    clock() { return new Date().toLocaleTimeString(this.language, { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+    stillUrl(entity) {
+        const path = entity.attributes.entity_picture;
+        if (!path) return '';
+        return this._hass.hassUrl ? this._hass.hassUrl(path) : path;
+    }
+    render() {
+        const id = this.config.entity, entity = this.state(id);
+        if (!entity) return this.missing(id);
+        const german = this.language.startsWith('de');
+        const dead = entity.state === 'unavailable';
+        const motion = this.active(this.config.motion), ring = this.active(this.config.doorbell), live = this.live && !dead;
+        const status = ring ? (german ? 'Klingel' : 'Doorbell') : motion ? (german ? 'Bewegung' : 'Motion')
+            : dead ? 'Offline' : entity.state === 'recording' ? (german ? 'Aufnahme' : 'Recording') : live ? 'Live' : (german ? 'Standbild' : 'Still image');
+        const pill = dead ? `<span class="pill err">Offline</span>`
+            : ring ? `<span class="pill ring">${german ? 'Klingel' : 'Doorbell'}</span>`
+            : live ? `<span class="pill"><span class="dot"></span>Live</span>` : '';
+        const feed = dead
+            ? `<div class="feed off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAMERA_OFFLINE}</svg>${german ? 'Keine Verbindung' : 'No connection'}</div>`
+            : `<button class="feed" data-action="more" data-arg="${esc(id)}" aria-label="${esc(this.friendly(id, this.config.name))}">
+                ${live ? '<div class="stream"></div>' : `<img class="shot" src="${esc(this.stillUrl(entity))}" alt=""><span class="tag">${esc(this.clock())}</span>`}
+            </button>`;
+        const buttons = [];
+        if (!dead) buttons.push({ action: 'live', icon: icon(live ? 'camera' : 'play'), label: live ? (german ? 'Standbild' : 'Still') : 'Live' });
+        if (!dead) buttons.push({ action: 'more', arg: id, icon: icon('maximize'), label: german ? 'Vollbild' : 'Fullscreen' });
+        if (this.config.navigation_path) buttons.push({ action: 'navigate', arg: this.config.navigation_path, icon: icon('clock'), label: german ? 'Aufnahmen' : 'Recordings' });
+        (this.config.actions || []).forEach((item, index) => buttons.push({ action: 'custom', arg: index, icon: item.icon || icon('sparkles'), label: item.name || '' }));
+        const columns = Math.min(Math.max(buttons.length, 1), 4);
+        return `<div class="head">
+                <span class="badge ${ring || motion ? 'on' : ''}"><ha-icon icon="${icon('camera')}"></ha-icon></span>
+                <span class="text"><span class="name">${esc(this.friendly(id, this.config.name))}</span><span class="muted">${esc([this.config.room, status].filter(Boolean).join(' · '))}</span></span>
+                ${pill}
+            </div>
+            ${feed}
+            ${buttons.length ? `<div class="buttons" style="grid-template-columns:repeat(${columns}, minmax(0, 1fr))">${buttons.map(b => `
+                <button class="btn" data-action="${b.action}" data-arg="${esc(b.arg ?? '')}"><ha-icon icon="${esc(b.icon)}"></ha-icon><span>${esc(b.label)}</span></button>`).join('')}</div>` : ''}`;
+    }
+    draw() {
+        super.draw();
+        const card = this.shadowRoot.querySelector('ha-card');
+        card.classList.toggle('on', this.active(this.config.motion) || this.active(this.config.doorbell));
+        this._shot = Date.now();
+        const slot = this.shadowRoot.querySelector('.stream');
+        const entity = this.state(this.config.entity);
+        if (!slot || !entity) return;
+        // Live-Bild: Home Assistant wählt selbst zwischen WebRTC, HLS und MJPEG
+        if (customElements.get('ha-camera-stream')) {
+            const stream = document.createElement('ha-camera-stream');
+            stream.hass = this._hass;
+            stream.stateObj = entity;
+            stream.muted = true;
+            slot.replaceWith(stream);
+        } else {
+            const path = `/api/camera_proxy_stream/${this.config.entity}?token=${entity.attributes.access_token || ''}`;
+            const image = document.createElement('img');
+            image.alt = '';
+            image.src = this._hass.hassUrl ? this._hass.hassUrl(path) : path;
+            slot.replaceWith(image);
+        }
+    }
+    // Jede Sekunde: Klingel-Ablauf prüfen, Standbild nach "refresh" Sekunden austauschen
+    tick() {
+        if (!this._hass || !this.config) return;
+        this.update();
+        const every = Math.max(2, Number(this.config.refresh) || 10) * 1000;
+        if (this.live || Date.now() - (this._shot || 0) < every) return;
+        const entity = this.state(this.config.entity), image = this.shadowRoot.querySelector('img.shot');
+        if (!entity || !image) return;
+        this._shot = Date.now();
+        const base = this.stillUrl(entity);
+        if (!base) return;
+        // Erst laden, dann tauschen, damit das Bild nicht flackert
+        const next = new Image();
+        next.onload = () => {
+            image.src = next.src;
+            const tag = this.shadowRoot.querySelector('.tag');
+            if (tag) tag.textContent = this.clock();
+        };
+        next.src = `${base}${base.includes('?') ? '&' : '?'}_=${Date.now()}`;
+    }
+    action(type, arg) {
+        if (type === 'live') {
+            this._live = !this.live;
+            this._signature = null;
+            this.update();
+        } else if (type === 'custom') {
+            const item = (this.config.actions || [])[Number(arg)];
+            if (item) this.perform(item.tap_action || { action: 'none' }, [this.config.entity]);
+        } else super.action(type, arg);
+    }
+}
+
 const CARDS = [
     ['schiefersand-clock-card', ClockCard, 'Schiefersand Uhr', 'Große Uhr mit Datum und Begrüßung'],
     ['schiefersand-weather-card', WeatherCard, 'Schiefersand Wetter', 'Aktuelles Wetter mit Tagesvorhersage'],
     ['schiefersand-temperature-card', TemperatureCard, 'Schiefersand Temperatur', 'Temperatur groß oder kompakt'],
     ['schiefersand-light-card', LightCard, 'Schiefersand Licht', 'Kachel für eine oder mehrere Lampen'],
     ['schiefersand-media-player-card', MediaPlayerCard, 'Schiefersand Mediaplayer', 'Mediaplayer mit großem Cover, Steuerung, Fortschritt und Lautstärke'],
+    ['schiefersand-camera-card', CameraCard, 'Schiefersand Kamera', 'Kamera mit Standbild oder Live-Bild, Bewegung, Klingel und eigenen Tasten'],
     ['schiefersand-tv-card', TvCard, 'Schiefersand Fernseher', 'Fernseher, z. B. Android TV, ein- und ausschalten'],
     ['schiefersand-christmas-tree-card', ChristmasTreeCard, 'Schiefersand Weihnachtsbaum', 'Leuchtender Baum mit Farben, Modus und Helligkeit, z. B. für Twinkly'],
     ['schiefersand-gauge-card', GaugeCard, 'Schiefersand Anzeige', 'Halbrunde Anzeige, z. B. für Leistung'],
@@ -2210,6 +2370,7 @@ const CARDS = [
 
 // Deutsche Feldnamen in den Formularen
 const LABELS = {
+    motion: 'Bewegungssensor', doorbell: 'Klingel', live: 'Live-Bild statt Standbild', aspect_ratio: 'Seitenverhältnis', refresh: 'Standbild aktualisieren (Sekunden)', actions: 'Tasten (YAML: name, icon, tap_action)',
     room: 'Raum (Zusatz in der Unterzeile)', greeting: 'Begrüßung anzeigen', name: 'Name', title: 'Titel', entity: 'Entität', entities: 'Entitäten', days: 'Vorschau (Tage)',
     large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
@@ -2375,6 +2536,7 @@ const SUGGESTIONS = {
         ? { rows: [{ name: hass.states[id].attributes.friendly_name || id, entity: id }] } : null,
     'schiefersand-media-player-card': (hass, id) => domainOf(id) === 'media_player'
         ? [{ label: 'Groß', config: { entity: id, size: 'large' } }, { label: 'Kompakt', config: { entity: id, size: 'compact' } }] : null,
+    'schiefersand-camera-card': (hass, id) => domainOf(id) === 'camera' ? { entity: id } : null,
     'schiefersand-tv-card': (hass, id) => domainOf(id) === 'remote' || (domainOf(id) === 'media_player' && deviceClass(hass, id) === 'tv') ? { entity: id } : null,
 };
 const suggestion = (type, make) => (hass, id) => {

@@ -93,6 +93,39 @@ icon: sand:tv                      # optional
 Since 0.7.8. A tile with a power button for a TV such as Android TV. The button switches the device on or
 off, tapping the rest of the tile opens the details. `standby` counts as off.
 
+### Camera
+
+```yaml
+type: custom:schiefersand-camera-card
+entity: camera.driveway
+name: Driveway                       # optional
+room: Outside                        # optional, shown in front of the state
+motion: binary_sensor.driveway_motion    # optional
+doorbell: binary_sensor.doorbell         # optional, or an event.* entity
+live: false                          # optional, live image instead of a still image
+aspect_ratio: "16:9"                 # optional, or "4:3" or "1:1"
+refresh: 10                          # optional, seconds between still images (2 to 60)
+navigation_path: /lovelace/recordings    # optional, adds a Recordings button
+actions:                             # optional, up to four buttons in total
+  - name: Open door
+    icon: sand:unlock
+    tap_action:
+      action: perform-action
+      perform_action: lock.unlock
+      target: { entity_id: lock.front_door }
+```
+
+Since 0.8.0. A card with the camera image, the name and a state line. The image is a still picture that is
+replaced every `refresh` seconds; the **Live** button (or `live: true`) switches to the live stream, which Home Assistant
+plays as WebRTC, HLS or MJPEG, whichever the camera supports. Tapping the image opens the details.
+
+With `motion` or `doorbell` the card gets the sand tint of an active light, the badge turns sand and the state line says
+*Motion* or *Doorbell*. A `doorbell` of type `event.*` counts as active for 30 seconds after the event. If the camera
+is unavailable, the card shows *Offline* instead of the image.
+
+The first two buttons are **Live** and **Fullscreen**, **Recordings** follows if `navigation_path` is set, then your own
+`actions` with the usual Home Assistant actions (talk, open a door, switch a floodlight). Four buttons fit in one row. A complete example is in [`examples/kameras.yaml`](examples/kameras.yaml).
+
 ### Christmas tree
 
 ```yaml
@@ -212,7 +245,7 @@ Since 0.7.5 the compact vehicles card accepts `picture_height` (pixels, default 
 
 ## Card picker suggestions
 
-Since 0.7.9 the cards are offered under **Community** in the card picker when you pick an entity
+Since 0.7.9 (cameras since 0.8.0) the cards are offered under **Community** in the card picker when you pick an entity
 (Home Assistant 2026.6 or newer). Only suitable entities get a suggestion:
 
 | Entity | Suggested card |
@@ -227,6 +260,7 @@ Since 0.7.9 the cards are offered under **Community** in the card picker when yo
 | `binary_sensor.*` door, window, garage door, opening | House, Status |
 | `binary_sensor.*` lock, smoke, moisture, problem, connectivity | Status |
 | `media_player.*` | Media player (large or compact) |
+| `camera.*` | Camera |
 | `remote.*`, `media_player.*` with device class tv | TV |
 
 Cards that need several entities (room, vehicle, energy, sidebar, layout and so on) are not suggested.

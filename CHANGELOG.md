@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.7.9
+## 0.8.0
+
+### Added
+- **Camera card** (`schiefersand-camera-card`): a camera image with name, state line and buttons.
+  - Shows a still image that is replaced every `refresh` seconds (default 10, 2 to 60). The **Live** button or `live: true` switches to the live stream of the camera (WebRTC, HLS or MJPEG, chosen by Home Assistant). Without the Home Assistant camera player, the MJPEG stream of the camera is used.
+  - `motion` and `doorbell` mark the card like an active light: sand border and tint, sand badge, and *Motion* or *Doorbell* in the state line. A `doorbell` of type `event.*` counts as active for 30 seconds.
+  - An unavailable camera shows *Offline* in place of the image.
+  - Buttons: **Live**, **Fullscreen** (details), **Recordings** (with `navigation_path`) and your own `actions` with `name`, `icon` and `tap_action`, for example to talk or to open a door. Up to four buttons per row.
+  - `aspect_ratio` accepts `16:9` (default), `4:3` and `1:1`; tapping the image opens the details.
+  - Has a visual editor; the buttons (`actions`) are edited as YAML in the same dialog.
+- **Card picker suggestions**: `camera.*` suggests the Camera card.
+
 
 ### Added
 - **Media player card** (`schiefersand-media-player-card`): cover, title, artist and album, a progress bar you can drag to seek, previous, play/pause and next, and a volume slider with a mute button.
