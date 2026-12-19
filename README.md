@@ -3,6 +3,8 @@
 Cards for Home Assistant in the style of the [Schiefersand theme](https://github.com/cheinisch/schiefersand-theme).
 A single module, no build step. Colors follow the active theme, light and dark.
 
+**[Live demo](https://dev.christian-heinisch.de/ha/schiefersand)** – the dashboard in the Schiefersand design, clickable in the browser.
+
 ![Light](images/light.png)
 ![Dark](images/dark.png)
 
