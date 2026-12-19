@@ -66,6 +66,20 @@ brightness. Only what the light supports is shown; tapping the tile switches it.
 Since 0.7.6 you can set your own second line with `subtitle: RGB Strip` and hide the warm and cool
 white buttons with `hide_white: true`.
 
+### Media player
+
+```yaml
+type: custom:schiefersand-media-player-card
+entity: media_player.living_room
+name: Living room    # optional
+size: large          # or compact, default large
+```
+
+Since 0.7.9. Cover, title, artist, a progress bar you can drag to seek, previous, play/pause and next, and a
+volume slider with a mute button. The large size shows the cover as a big square, the compact size as a small
+tile next to the text. The cover comes from the `entity_picture` of the player; without one (or if it fails to load)
+a music symbol is shown. Controls the player does not support are disabled or hidden.
+
 ### TV
 
 ```yaml
@@ -195,6 +209,27 @@ Since 0.7.3 every card has a visual editor, including scene, status, agenda, hou
 Since 0.7.4 the grid card accepts `template` (CSS grid columns such as `226px 344px minmax(0,1fr)`) for wide screens; below `min_template` pixels (default 1800) the cards wrap.
 
 Since 0.7.5 the compact vehicles card accepts `picture_height` (pixels, default 96) for the large picture of a single vehicle.
+
+## Card picker suggestions
+
+Since 0.7.9 the cards are offered under **Community** in the card picker when you pick an entity
+(Home Assistant 2026.6 or newer). Only suitable entities get a suggestion:
+
+| Entity | Suggested card |
+|---|---|
+| `weather.*` | Weather |
+| `sensor.*` with device class temperature | Temperature (large or small) |
+| `sensor.*` with device class power | Gauge |
+| `light.*` | Light (tile or with controls); Christmas tree if the name contains twinkly, tree, baum or christmas |
+| `scene.*`, `script.*` | Scenes |
+| `button.*`, `input_button.*` | Controls |
+| `calendar.*` | Agenda |
+| `binary_sensor.*` door, window, garage door, opening | House, Status |
+| `binary_sensor.*` lock, smoke, moisture, problem, connectivity | Status |
+| `media_player.*` | Media player (large or compact) |
+| `remote.*`, `media_player.*` with device class tv | TV |
+
+Cards that need several entities (room, vehicle, energy, sidebar, layout and so on) are not suggested.
 
 ## Long press and double tap
 

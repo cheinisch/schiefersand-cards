@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.7.8';
+const VERSION = '0.7.9';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details' },
@@ -1875,6 +1875,175 @@ class TvCard extends SchiefersandCard {
     }
 }
 
+// --- Mediaplayer mit großem Cover ---
+const PLAYER_FEATURES = { seek: 2, volume: 4, mute: 8, previous: 16, next: 32, pause: 1, play: 16384 };
+const PLAYER_ICONS = {
+    previous: '<path d="M19 20 9 12l10-8z"/><path d="M5 19V5"/>',
+    next: '<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>',
+    pause: '<path d="M8 5v14"/><path d="M16 5v14"/>',
+    play: '<path d="M7 4.5v15l12-7.5z"/>',
+    volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+    muted: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
+    music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+};
+const playerIcon = (name, size = 24, fill = 'none') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLAYER_ICONS[name]}</svg>`;
+const clockTime = value => {
+    const total = Math.max(0, Math.round(Number(value) || 0)), h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), s = total % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+
+class MediaPlayerCard extends SchiefersandCard {
+    static getStubConfig(hass) { return { entity: Object.keys(hass.states).find(id => id.startsWith('media_player.')) || '' }; }
+    static getConfigForm() {
+        return { schema: [
+            { name: 'entity', required: true, selector: { entity: { domain: 'media_player' } } },
+            { name: 'name', selector: { text: {} } },
+            { name: 'size', selector: { select: { options: ['large', 'compact'] } } },
+        ] };
+    }
+    validate(config) { if (!config.entity) throw new Error('entity fehlt (media_player.…)'); }
+    watched() { return [this.config.entity]; }
+    getCardSize() { return this.config.size === 'compact' ? 3 : 7; }
+    connectedCallback() {
+        this._signature = null;
+        if (this._hass && this.config) this.update();
+    }
+    disconnectedCallback() { clearInterval(this._ticker); }
+    styles() {
+        const sand = 'var(--schiefersand-sand, #D4A373)';
+        return `[hidden] { display: none !important; }
+            ha-card { padding: 18px; justify-content: flex-start; gap: 16px; }
+            .head { display: flex; align-items: center; gap: 16px; min-width: 0; }
+            .large .head { flex-direction: column; align-items: stretch; }
+            .cover { position: relative; flex: none; width: 100%; max-width: 380px; aspect-ratio: 1; margin: 0 auto; border-radius: 16px; overflow: hidden; background: var(--secondary-background-color); }
+            .compact .cover { width: 72px; margin: 0; }
+            .art { display: block; width: 100%; height: 100%; object-fit: cover; }
+            .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); }
+            .ph svg { width: 38%; height: 38%; }
+            .cover.on .ph { background: ${sand}; color: #1C2024; }
+            .text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+            .text > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .t { font-size: 16px; font-weight: 600; line-height: 1.25; }
+            .large .t { font-size: 20px; }
+            .sub { font-size: 13px; color: var(--secondary-text-color); }
+            .small { font-size: 12px; color: var(--secondary-text-color); }
+            input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; margin: 0; height: 24px; background: transparent; cursor: pointer; --fill: 0%; }
+            input[type=range]:disabled { cursor: default; }
+            input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, ${sand} var(--fill), var(--divider-color, rgba(127,127,127,.35)) var(--fill)); }
+            input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--divider-color, rgba(127,127,127,.35)); }
+            input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: ${sand}; }
+            input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; border: 0; background: ${sand}; }
+            input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; border: 0; background: ${sand}; }
+            input[type=range]:disabled::-webkit-slider-thumb { width: 0; height: 0; }
+            input[type=range]:disabled::-moz-range-thumb { width: 0; height: 0; }
+            .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+            .controls { display: flex; align-items: center; justify-content: center; gap: 20px; }
+            .ctl { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+            .ctl.play { width: 56px; height: 56px; background: ${sand}; color: #1C2024; }
+            .ctl:disabled { opacity: .35; cursor: default; }
+            .volume { display: flex; align-items: center; gap: 12px; color: var(--secondary-text-color); }
+            .volume button { display: flex; flex: none; }
+            .volume .level { width: 36px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }`;
+    }
+    position(attributes, playing) {
+        if (attributes.media_position == null) return null;
+        let position = Number(attributes.media_position);
+        if (playing && attributes.media_position_updated_at) position += (Date.now() - new Date(attributes.media_position_updated_at).getTime()) / 1000;
+        return Math.max(0, Math.min(position, Number(attributes.media_duration) || position));
+    }
+    stateText(state) {
+        const german = this.language.startsWith('de');
+        const texts = {
+            playing: german ? 'Wiedergabe' : 'Playing', paused: german ? 'Pausiert' : 'Paused', buffering: german ? 'Lädt' : 'Loading',
+            idle: german ? 'Bereit' : 'Idle', on: this.t.on, off: this.t.off, standby: this.t.off, unavailable: german ? 'nicht verfügbar' : 'unavailable',
+        };
+        return texts[state] || state;
+    }
+    render() {
+        const id = this.config.entity, entity = this.state(id);
+        if (!entity) return this.missing(id);
+        const german = this.language.startsWith('de');
+        const a = entity.attributes, state = entity.state;
+        const dead = state === 'unavailable', off = ['off', 'standby'].includes(state), idle = dead || off;
+        const playing = state === 'playing';
+        const has = bit => ((a.supported_features || 0) & bit) !== 0;
+        const name = this.friendly(id, this.config.name);
+        const title = !idle && a.media_title ? a.media_title : name;
+        const sub = idle ? '' : [a.media_artist || a.app_name, a.media_album_name].filter(Boolean).join(' · ');
+        const picture = !idle && a.entity_picture ? (this._hass.hassUrl ? this._hass.hassUrl(a.entity_picture) : a.entity_picture) : '';
+        const position = this.position(a, playing), duration = Number(a.media_duration) || 0;
+        const progress = !idle && position !== null && duration > 0;
+        const canPlay = !idle && (has(PLAYER_FEATURES.pause) || has(PLAYER_FEATURES.play));
+        const label = (de, en) => german ? de : en;
+        const control = (action, icon, de, en, enabled, extra = '') =>
+            `<button class="ctl ${extra}" data-action="${action}" aria-label="${label(de, en)}" title="${label(de, en)}" ${enabled ? '' : 'disabled'}>${playerIcon(icon, extra ? 26 : 24, icon === 'play' ? 'currentColor' : 'none')}</button>`;
+        const level = Math.round((a.volume_level ?? 0) * 100), muted = a.is_volume_muted === true;
+        const volume = !idle && has(PLAYER_FEATURES.volume) ? `<div class="volume">
+                ${has(PLAYER_FEATURES.mute) ? `<button data-action="mute" aria-pressed="${muted}" aria-label="${label('Stumm', 'Mute')}">${playerIcon(muted ? 'muted' : 'volume', 20)}</button>` : playerIcon('volume', 20)}
+                <input class="vol" type="range" min="0" max="100" value="${level}" style="--fill:${level}%" aria-label="${label('Lautstärke', 'Volume')}">
+                <span class="level">${level} %</span></div>` : '';
+        return `<div class="player ${this.config.size === 'compact' ? 'compact' : 'large'}">
+            <div class="head">
+                <div class="cover ${playing ? 'on' : ''}">
+                    <img class="art" src="${esc(picture)}" alt="" ${picture ? '' : 'hidden'}>
+                    <div class="ph" ${picture ? 'hidden' : ''}>${playerIcon('music', 32)}</div>
+                </div>
+                <div class="text">
+                    <div class="t">${esc(title)}</div>
+                    ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
+                    <div class="small">${esc(name)} · ${esc(this.stateText(state))}</div>
+                </div>
+            </div>
+            ${progress ? `<div><input class="seek" type="range" min="0" max="${duration}" step="1" value="${Math.round(position)}" style="--fill:${Math.min(100, position / duration * 100)}%" aria-label="${label('Position', 'Position')}" ${has(PLAYER_FEATURES.seek) ? '' : 'disabled'}>
+                <div class="times"><span class="pos">${clockTime(position)}</span><span>${clockTime(duration)}</span></div></div>` : ''}
+            <div class="controls">
+                ${control('previous', 'previous', 'Zurück', 'Previous', !idle && has(PLAYER_FEATURES.previous))}
+                ${control('toggle', playing ? 'pause' : 'play', 'Wiedergabe oder Pause', 'Play or pause', canPlay, 'play')}
+                ${control('next', 'next', 'Weiter', 'Next', !idle && has(PLAYER_FEATURES.next))}
+            </div>
+            ${volume}
+        </div>`;
+    }
+    draw() {
+        // Während am Regler gezogen wird, nicht neu zeichnen
+        if (this._dragging) { this._signature = null; return; }
+        super.draw();
+        const root = this.shadowRoot;
+        const art = root.querySelector('.art');
+        art?.addEventListener('error', () => { art.hidden = true; root.querySelector('.ph').hidden = false; });
+        const release = () => { if (this._dragging) { this._dragging = false; this._signature = null; this.update(); } };
+        const seek = root.querySelector('.seek'), volume = root.querySelector('.vol');
+        seek?.addEventListener('input', () => { this._dragging = true; seek.style.setProperty('--fill', `${seek.value / seek.max * 100}%`); root.querySelector('.pos').textContent = clockTime(seek.value); });
+        seek?.addEventListener('change', () => { this.call('media_seek', { seek_position: Number(seek.value) }); release(); });
+        volume?.addEventListener('input', () => { this._dragging = true; volume.style.setProperty('--fill', `${volume.value}%`); root.querySelector('.level').textContent = `${volume.value} %`; });
+        volume?.addEventListener('change', () => { this.call('volume_set', { volume_level: Number(volume.value) / 100 }); release(); });
+        for (const input of [seek, volume]) for (const type of ['pointercancel', 'blur']) input?.addEventListener(type, release);
+        this.startTicker();
+    }
+    // Fortschritt läuft sekündlich weiter, solange abgespielt wird
+    startTicker() {
+        clearInterval(this._ticker);
+        if (this.state(this.config.entity)?.state !== 'playing') return;
+        this._ticker = setInterval(() => {
+            const entity = this.state(this.config.entity), seek = this.shadowRoot.querySelector('.seek');
+            if (this._dragging || !entity || !seek) return;
+            const position = this.position(entity.attributes, entity.state === 'playing');
+            if (position === null) return;
+            seek.value = Math.round(position);
+            seek.style.setProperty('--fill', `${Math.min(100, position / seek.max * 100)}%`);
+            this.shadowRoot.querySelector('.pos').textContent = clockTime(position);
+        }, 1000);
+    }
+    call(service, data) { this._hass.callService('media_player', service, { entity_id: this.config.entity, ...data }); }
+    action(type, arg) {
+        if (type === 'previous') return this.call('media_previous_track');
+        if (type === 'next') return this.call('media_next_track');
+        if (type === 'toggle') return this.call('media_play_pause');
+        if (type === 'mute') return this.call('volume_mute', { is_volume_muted: !this.state(this.config.entity)?.attributes.is_volume_muted });
+        super.action(type, arg);
+    }
+}
+
 // --- Weihnachtsbaum, z. B. für Twinkly ---
 const TREE_COLORS = [['#E5564A', 'Rot', 'Red'], ['#4CAF70', 'Grün', 'Green'], ['#F0C05A', 'Gold', 'Gold'], ['#5B93D6', 'Blau', 'Blue'], ['#FFD9A0', 'Warmweiß', 'Warm white']];
 const TREE_MODES = { color: ['Farbe', 'Color'], demo: ['Demo', 'Demo'], effect: ['Effekt', 'Effect'], movie: ['Film', 'Movie'], playlist: ['Playlist', 'Playlist'], rt: ['Echtzeit', 'Real time'] };
@@ -2015,6 +2184,7 @@ const CARDS = [
     ['schiefersand-weather-card', WeatherCard, 'Schiefersand Wetter', 'Aktuelles Wetter mit Tagesvorhersage'],
     ['schiefersand-temperature-card', TemperatureCard, 'Schiefersand Temperatur', 'Temperatur groß oder kompakt'],
     ['schiefersand-light-card', LightCard, 'Schiefersand Licht', 'Kachel für eine oder mehrere Lampen'],
+    ['schiefersand-media-player-card', MediaPlayerCard, 'Schiefersand Mediaplayer', 'Mediaplayer mit großem Cover, Steuerung, Fortschritt und Lautstärke'],
     ['schiefersand-tv-card', TvCard, 'Schiefersand Fernseher', 'Fernseher, z. B. Android TV, ein- und ausschalten'],
     ['schiefersand-christmas-tree-card', ChristmasTreeCard, 'Schiefersand Weihnachtsbaum', 'Leuchtender Baum mit Farben, Modus und Helligkeit, z. B. für Twinkly'],
     ['schiefersand-gauge-card', GaugeCard, 'Schiefersand Anzeige', 'Halbrunde Anzeige, z. B. für Leistung'],
@@ -2183,8 +2353,40 @@ for (const [type, spec] of Object.entries(EDITORS)) {
 }
 
 window.customCards = window.customCards || [];
+// Vorschläge im Kartenauswahl-Dialog bei gewählter Entität (Home Assistant 2026.6 oder neuer).
+// Jede Funktion bekommt (hass, entityId) und gibt die Konfiguration, mehrere Varianten [{ label, config }] oder null zurück.
+const domainOf = id => id.split('.')[0];
+const deviceClass = (hass, id) => hass.states[id]?.attributes.device_class;
+const fullName = (hass, id) => `${id} ${hass.states[id]?.attributes.friendly_name || ''}`.toLowerCase();
+const OPENINGS = ['door', 'window', 'garage_door', 'opening'];
+const SUGGESTIONS = {
+    'schiefersand-weather-card': (hass, id) => domainOf(id) === 'weather' ? { entity: id } : null,
+    'schiefersand-temperature-card': (hass, id) => domainOf(id) === 'sensor' && deviceClass(hass, id) === 'temperature'
+        ? [{ label: 'Groß', config: { entity: id, size: 'large' } }, { label: 'Kompakt', config: { entity: id, size: 'small' } }] : null,
+    'schiefersand-light-card': (hass, id) => domainOf(id) === 'light'
+        ? [{ label: 'Kachel', config: { entities: [id] } }, { label: 'Mit Reglern', config: { entities: [id], controls: true } }] : null,
+    'schiefersand-christmas-tree-card': (hass, id) => domainOf(id) === 'light' && /twinkly|tree|baum|weihnacht|christmas/.test(fullName(hass, id)) ? { entity: id } : null,
+    'schiefersand-gauge-card': (hass, id) => domainOf(id) === 'sensor' && deviceClass(hass, id) === 'power' ? { entity: id, max: 800 } : null,
+    'schiefersand-scene-card': (hass, id) => ['scene', 'script'].includes(domainOf(id)) ? { entities: [id] } : null,
+    'schiefersand-actions-card': (hass, id) => ['button', 'input_button'].includes(domainOf(id)) ? { entities: [id] } : null,
+    'schiefersand-agenda-card': (hass, id) => domainOf(id) === 'calendar' ? { entities: [id] } : null,
+    'schiefersand-status-card': (hass, id) => domainOf(id) === 'binary_sensor' && [...OPENINGS, 'lock', 'smoke', 'moisture', 'problem', 'connectivity'].includes(deviceClass(hass, id)) ? { entities: [id] } : null,
+    'schiefersand-house-card': (hass, id) => domainOf(id) === 'binary_sensor' && OPENINGS.includes(deviceClass(hass, id))
+        ? { rows: [{ name: hass.states[id].attributes.friendly_name || id, entity: id }] } : null,
+    'schiefersand-media-player-card': (hass, id) => domainOf(id) === 'media_player'
+        ? [{ label: 'Groß', config: { entity: id, size: 'large' } }, { label: 'Kompakt', config: { entity: id, size: 'compact' } }] : null,
+    'schiefersand-tv-card': (hass, id) => domainOf(id) === 'remote' || (domainOf(id) === 'media_player' && deviceClass(hass, id) === 'tv') ? { entity: id } : null,
+};
+const suggestion = (type, make) => (hass, id) => {
+    const result = make(hass, id);
+    if (!result) return null;
+    const wrap = ({ label, config }) => ({ ...(label ? { label } : {}), config: { type: 'custom:' + type, ...config } });
+    return Array.isArray(result) ? result.map(wrap) : wrap({ config: result });
+};
+
 for (const [type, element, name, description] of CARDS) {
     if (!customElements.get(type)) customElements.define(type, element);
-    window.customCards.push({ type, name, description, preview: true, documentationURL: 'https://github.com/cheinisch/schiefersand-cards' });
+    const getEntitySuggestion = SUGGESTIONS[type] && suggestion(type, SUGGESTIONS[type]);
+    window.customCards.push({ type, name, description, preview: true, documentationURL: 'https://github.com/cheinisch/schiefersand-cards', ...(getEntitySuggestion ? { getEntitySuggestion } : {}) });
 }
 console.info(`Schiefersand Cards ${VERSION}`);
