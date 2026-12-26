@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2
+
+### Added
+- **Weather card: switch for the large view.** The visual editor now has the option *Großansicht beim Antippen* (`details`, on by default). When it is off, tapping the card opens the Home Assistant dialog. `tap_action` still takes precedence.
+
 ## 0.9.1
 
 ### Added

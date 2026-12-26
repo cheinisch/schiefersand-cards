@@ -40,8 +40,10 @@ type: custom:schiefersand-weather-card
 entity: weather.home
 days: 5             # optional
 plain: true         # optional, since 0.7.6: normal card background instead of blue
-tap_action:         # optional, since 0.9.1: replaces the large view, for example with the Home Assistant dialog
-  action: more-info
+details: false      # optional, since 0.9.2: tapping opens the Home Assistant dialog instead of the large view
+tap_action:         # optional, since 0.9.1: any other action, takes precedence over details
+  action: navigate
+  navigation_path: /lovelace/weather
 ```
 
 Since 0.9.1 tapping the card opens a large view: the next 24 hours as a chart (temperature, precipitation, wind),

@@ -2,7 +2,7 @@
 // Karten im Stil des Schiefersand-Themes. Ein Modul, ohne Build-Schritt.
 // Farben kommen aus dem aktiven Theme (Light und Dark).
 
-const VERSION = '0.9.1';
+const VERSION = '0.9.2';
 
 const TEXTS = {
     de: { morning: 'Guten Morgen', day: 'Guten Tag', evening: 'Guten Abend', night: 'Gute Nacht', temperature: 'Temperatur', on: 'An', off: 'Aus', open: 'offen', allClosed: 'Fenster zu', range: 'Reichweite', tank: 'Tank', locked: 'Verriegelt', unlocked: 'Offen', missing: 'Entität nicht gefunden', menu: 'Menü', humidity: 'Luftfeuchte', gusts: 'Böen', rain: 'Regen', lightOn: 'Licht an', lightOff: 'Licht aus', of: 'von', allOff: 'Alle ausschalten', allOn: 'Alle einschalten', lightsOn: 'Lichtern an', online: 'online', allShut: 'Fenster und Türen zu', home: 'Zuhause', family: 'Familie', rooms: 'Räume & Bereiche', noEvents: 'Keine Termine', today: 'Heute', tomorrow: 'Morgen', week: 'KW', armed: 'Scharf', disarmed: 'Unscharf', closed: 'Geschlossen', good: 'Gut', fair: 'Mäßig', poor: 'Schlecht', details: 'Details',
@@ -285,6 +285,7 @@ class WeatherCard extends SchiefersandCard {
             { name: 'days', selector: { number: { min: 0, max: 7, mode: 'box' } } },
             { name: 'large', selector: { boolean: {} } },
             { name: 'plain', selector: { boolean: {} } },
+            { name: 'details', default: true, selector: { boolean: {} } },
             { name: 'temperature', selector: { entity: { domain: 'sensor' } } },
             { name: 'rain', selector: { entity: { domain: 'sensor' } } },
         ] };
@@ -339,7 +340,11 @@ class WeatherCard extends SchiefersandCard {
         const card = this._root.querySelector('ha-card');
         card.tabIndex = 0;
         card.setAttribute('role', 'button');
-        const tap = () => (this.config.tap_action ? this.perform(this.config.tap_action, [this.config.entity]) : this.openDetails());
+        const tap = () => {
+            if (this.config.tap_action) this.perform(this.config.tap_action, [this.config.entity]);
+            else if (this.config.details === false) this.action('more', this.config.entity);
+            else this.openDetails();
+        };
         card.addEventListener('click', tap);
         card.addEventListener('keydown', event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -2967,7 +2972,7 @@ const CARDS = [
 const LABELS = {
     motion: 'Bewegungssensor', doorbell: 'Klingel', live: 'Live-Bild statt Standbild', aspect_ratio: 'Seitenverhältnis', refresh: 'Standbild aktualisieren (Sekunden)', actions: 'Tasten (YAML: name, icon, tap_action)',
     room: 'Raum (Zusatz in der Unterzeile)', greeting: 'Begrüßung anzeigen', name: 'Name', title: 'Titel', entity: 'Entität', entities: 'Entitäten', days: 'Vorschau (Tage)',
-    large: 'Große Darstellung', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
+    large: 'Große Darstellung', details: 'Großansicht beim Antippen', temperature: 'Temperatursensor', rain: 'Regensensor', size: 'Größe', icon: 'Symbol', min: 'Minimum', max: 'Maximum',
     color: 'Farbe', lights: 'Lichter', windows: 'Fenster und Türen', navigation_path: 'Seite beim Antippen', layout: 'Darstellung',
     services: 'Dienste (online/offline)', fuel: 'Tankfüllung (%)', range: 'Reichweite', lock: 'Schloss', location: 'Standort',
     graphic: 'Fahrzeuggrafik', image: 'Eigenes Bild (ersetzt die Grafik)', image_entity: 'Oder Bild-Entität des Fahrzeugs', vehicles: 'Fahrzeuge', weather: 'Wetter', openings: 'Fenster und Türen', label: 'Beschriftung', badge: 'Zusatzwert (%)', badge_label: 'Beschriftung Zusatzwert', controls: 'Regler für Helligkeit und Farbe', subtitle: 'Eigene Unterzeile (mit Reglern)', hide_white: 'Warm- und Kaltweiß ausblenden', plain: 'Ohne blaue Hintergrundfarbe', hold_action: 'Langes Drücken', mode: 'Modus-Auswahl (leer: automatisch)', double_tap_action: 'Doppelt tippen',
