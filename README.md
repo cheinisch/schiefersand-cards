@@ -40,7 +40,14 @@ type: custom:schiefersand-weather-card
 entity: weather.home
 days: 5             # optional
 plain: true         # optional, since 0.7.6: normal card background instead of blue
+tap_action:         # optional, since 0.9.1: replaces the large view, for example with the Home Assistant dialog
+  action: more-info
 ```
+
+Since 0.9.1 tapping the card opens a large view: the next 24 hours as a chart (temperature, precipitation, wind),
+seven days, wind, humidity, pressure, UV index, visibility, cloud cover and the position of the sun (`sun.sun`).
+On phones it is a sheet from the bottom, on larger screens a dialog. Values that the weather service does not
+provide are left out.
 
 ### Temperature
 

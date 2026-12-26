@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.1
+
+### Added
+- **Weather card: large view.** Tapping the card now opens a view with more details, as a sheet on phones and as a dialog on larger screens.
+  - The next 24 hours as a chart, switchable between temperature, precipitation and wind with gusts. Touch or hover shows a single hour.
+  - Seven days with precipitation and temperature range, plus wind, humidity with dew point, pressure, UV index, visibility, cloud cover and the position of the sun (`sun.sun`).
+  - Values that the weather service does not provide are left out. The hourly forecast is only loaded while the view is open.
+
+### Changed
+- Tapping the weather card no longer opens the Home Assistant dialog. `tap_action: { action: more-info }` brings it back; the other actions work as well.
+
 ## 0.9.0
 
 ### Added
